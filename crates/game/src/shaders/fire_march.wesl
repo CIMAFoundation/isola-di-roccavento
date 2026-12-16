@@ -211,7 +211,10 @@ fn flame_ramp(h: f32) -> vec3<f32> {
     let b = smoothstep(0.25, 0.5, h);
     let c = smoothstep(0.5, 0.75, h);
     let d = smoothstep(0.75, 1.0, h);
-    return mix(mix(mix(mix(c0, c1, a), c2, b), c3, c), c4, d);
+    // Feed the HDR bloom from hot gas, leaving the wispy rim and soot
+    // alone. A uniform gain washes the entire front out to cream.
+    let radiance = mix(mix(mix(mix(c0, c1, a), c2, b), c3, c), c4, d);
+    return radiance * (1.0 + 1.65 * smoothstep(0.20, 0.62, h));
 }
 
 // The flame's temperature (0 to 1, for `flame_ramp`) where the pattern is
@@ -219,7 +222,11 @@ fn flame_ramp(h: f32) -> vec3<f32> {
 // orange at its rim, red only at its tips (falling faster, the upper half
 // of a flame was a dull red that read as smoke against a daylit slope).
 fn flame_temp(over: f32, yr: f32) -> f32 {
-    return clamp((1.0 - 0.4 * yr * yr) * (0.34 + 1.4 * max(over, 0.0)) * p.look2.z, 0.0, 1.0);
+    // Keep the thin, cooling margins orange even when a long ray
+    // crosses several tongues. Only the dense core reaches yellow-white.
+    let core = smoothstep(0.0, 0.46, over);
+    let heat = (0.18 + 0.76 * core) * (1.0 - 0.56 * yr);
+    return clamp(heat * p.look2.z, 0.0, 1.0);
 }
 
 // The soot a flame gives off at its upper edge (0 to 1): just outside it,
@@ -228,6 +235,13 @@ fn flame_temp(over: f32, yr: f32) -> f32 {
 // own rim and lower down it veiled the flames brown.)
 fn flame_soot(over: f32, yr: f32) -> f32 {
     return smoothstep(-0.16, -0.04, over) * (1.0 - smoothstep(-0.03, 0.03, over)) * smoothstep(0.5, 0.9, yr);
+}
+
+// Only the inner rim of the soot catches the hot tongue's light. Its
+// outer face stays dark against the next flame along the ray.
+fn soot_light(over: f32, yr: f32, sky: vec3<f32>) -> vec3<f32> {
+    let rim = smoothstep(-0.15, 0.0, over);
+    return sky + vec3<f32>(0.36, 0.075, 0.009) * (rim * (1.0 - 0.65 * yr) * p.flame.x);
 }
 
 // The noise, at the mip its footprint asks for (`textures::noise_volume`
@@ -355,18 +369,20 @@ fn billows(pos: vec3<f32>, h: f32, lod: f32) -> f32 {
 // The flames' pattern: `base` is the place in the noise (x and z in tongue
 // widths, y up the flame), `tq` how far it has risen.
 //
-// The noise repeats every unit of `base` (a tongue's width across, two
-// thirds of a flame up), and read along its own axes the flames stood in a
-// lattice, one like the next: it is read turned (`NOISE_TURN`), so a
-// level cut through it never falls on itself again.
-fn tongues(base: vec3<f32>, tq: f32, flod: f32, near_w: f32) -> f32 {
-    let q = NOISE_TURN * (base - vec3<f32>(0.0, tq, 0.0));
+// Keep the base attached. Higher up, a rising eddy pushes the two
+// sides of a flame in different directions and rolls the tip over.
+// Warp in the ground plane before rotating into the noise lattice.
+fn tongues(base: vec3<f32>, tq: f32, flod: f32, near_w: f32, roll: f32) -> f32 {
+    let rising = base - vec3<f32>(0.0, tq, 0.0);
+    let q = NOISE_TURN * rising;
     let w = noise(q * 0.37 + vec3<f32>(0.0, -tq * 0.3, 0.0), max(flod - 1.4, 0.0)).gb - 0.5;
-    var n = noise(q + vec3<f32>(w.x, 0.0, w.y) * 0.9, flod).r;
+    let bend = vec3<f32>(w.y, 0.0, -w.x);
+    let warped = q + vec3<f32>(w.x, 0.0, w.y) * 0.9 + NOISE_TURN * bend * roll;
+    var n = noise(warped, flod).r;
     // a finer flicker, where it is more than a pixel
     if near_w > 0.0 {
-        let fine_n = noise(q * vec3<f32>(2.9, 2.2, 2.9) + vec3<f32>(w.y, -tq, w.x) * 1.4, flod + 1.5).g;
-        n = mix(n, 0.62 * n + 0.38 * fine_n * 1.15, near_w);
+        let fine_n = noise(mix(q, warped, roll * 0.42) * vec3<f32>(2.9, 2.2, 2.9) + vec3<f32>(w.y, -tq, w.x) * 1.4, flod + 1.5).g;
+        n = mix(n, 0.78 * n + 0.22 * fine_n, near_w);
     }
     return n;
 }
@@ -383,11 +399,13 @@ fn tongues_at(pos: vec3<f32>, yr: f32, wide: f32, foot: f32, small: f32, t: f32)
     // together each 0.9 s (user, 2026-11-05: «sembra muoversi su e giù»)
     let qx = pos.x / wide;
     let qz = pos.z / wide;
-    // (under a period of the pattern up a flame, three across it: tongues
-    // four times as tall as wide; with a period and a half up they were
-    // lumps, a marbled mass from near)
-    let base = vec3<f32>(qx, yr * 0.8 + 0.41 * qx + 0.29 * qz, qz);
+    // Keep broad folds near the fuel. Compress the rising pattern
+    // progressively so the upper flame pinches off into shorter wisps.
     let near_w = 1.0 - smoothstep(0.12, 0.35, foot / wide);
+    let resolved = near_w * (1.0 - small);
+    let rise = yr * (0.65 + resolved * (0.16 + 0.54 * yr));
+    let roll = resolved * smoothstep(0.04, 0.72, yr) * 1.65;
+    let base = vec3<f32>(qx, rise + 0.27 * qx + 0.19 * qz, qz);
     // rising a flame's height in about a second. A flame a few march
     // pixels tall shows no rising: its pattern is a few dots, each going
     // on and off in place as the noise passes through it, 1.1 times a
@@ -396,10 +414,10 @@ fn tongues_at(pos: vec3<f32>, yr: f32, wide: f32, foot: f32, small: f32, t: f32)
     // distance would race as the camera moved
     var n = 0.5;
     if small < 1.0 {
-        n = tongues(base, t * 1.1, flod, near_w);
+        n = tongues(base, t * 0.84, flod, near_w, roll);
     }
     if small > 0.0 {
-        let slow = tongues(base + vec3<f32>(0.37, 0.0, 0.61), t * FAR_PACE, flod, near_w);
+        let slow = tongues(base + vec3<f32>(0.37, 0.0, 0.61), t * FAR_PACE, flod, near_w, roll);
         // two patterns mixed are flatter than either
         n = 0.5 + (mix(n, slow, small) - 0.5) / sqrt(small * small + (1.0 - small) * (1.0 - small));
     }
@@ -484,8 +502,8 @@ const LOW_FLAMES = 0.25;
 // wall). Between foot and tip it rises fastest low down: two thirds of the
 // pattern at a third of the height, a third at two thirds (rising evenly,
 // the wall was a slab with a fringe on top).
-const FOOT_EDGE = 0.30;
-const TIP_EDGE = 0.72;
+const FOOT_EDGE = 0.36;
+const TIP_EDGE = 0.78;
 const GAP_EDGE = 0.42;
 
 // As `fire_view::FLAMING_S`.
@@ -568,8 +586,8 @@ fn flame_at(pos: vec3<f32>, h: f32, foot: f32, grow: f32, t: f32) -> vec3<f32> {
     let left = min(fire.g / WALL_BAND, 1.0);
     // the fire surges and dies down along the front: patches some tens of
     // metres across, changing slowly
-    let clumps = noise(vec3<f32>(foot_xz * 0.028, 0.37 + t * 0.03), 0.0).b;
-    let clump = smoothstep(0.3, 0.75, clumps);
+    let eddy = noise(vec3<f32>(foot_xz * 0.028, 0.37 + t * 0.03), 0.0).rgb;
+    let clump = smoothstep(0.3, 0.75, eddy.b);
     // how much of the ground flames: all of it under the wall, patches of
     // what it left behind
     // (few of them: separate small flames on the burnt ground, not a
@@ -614,6 +632,14 @@ fn flame_at(pos: vec3<f32>, h: f32, foot: f32, grow: f32, t: f32) -> vec3<f32> {
     let small = 1.0 - smoothstep(6.0, 24.0, hf / foot);
     // the pattern is the foot's: the tongues lean whole
     var at = vec3<f32>(foot_xz.x, pos.y, foot_xz.y);
+    // The same eddy that feeds a patch also rolls its tongues sideways.
+    // Bend progressively with height, keeping the roots on the front.
+    // Fade as the fluid takes over or the camera loses the individual tips.
+    let wind = p.flame2.xy;
+    let across = vec2<f32>(-wind.y, wind.x);
+    let gust = wind * (eddy.r - 0.5) + across * (eddy.g - 0.5);
+    let curl = gust * (hh * yr * 0.85 * (1.0 - small) * (1.0 - wf));
+    at -= vec3<f32>(curl.x, 0.0, curl.y);
     // the fluid bends the tongues: the pattern is read where the air at
     // this height came from, so they lean and sway with the gusts and the
     // swirls (a lean of at most the flame's height)
@@ -630,7 +656,13 @@ fn flame_at(pos: vec3<f32>, h: f32, foot: f32, grow: f32, t: f32) -> vec3<f32> {
     }
     // one sheet at the foot, tongues up it, points and loose flames at the
     // tip; fewer where little of the ground flames
-    let edge = FOOT_EDGE + (TIP_EDGE - FOOT_EDGE) * pow(yr, 0.75) + GAP_EDGE * (1.0 - cover);
+    // A broad rising envelope opens gaps between groups of tongues.
+    // It travels in world space with a fixed period, independent of LOD.
+    // Fade it when the whole flame is only a few march pixels high.
+    let lift = noise(NOISE_TURN * vec3<f32>(at.x * 0.095, yr * 0.34 - t * 0.36, at.z * 0.095), 0.0).g;
+    let surge = (lift - 0.5) * (1.0 - small);
+    let edge = FOOT_EDGE + (TIP_EDGE - FOOT_EDGE) * yr + GAP_EDGE * (1.0 - cover)
+             - surge * (0.28 + 0.56 * yr);
     var noise_fl = vec3<f32>(n - edge, yr, faint);
     if wf > 0.0 {
         // the fluid's heat swells the tongues where a puff rises: flames
@@ -804,7 +836,7 @@ fn fragment(in: FullscreenVertexOutput) -> Out {
         let glow_col = vec3<f32>(1.4, 0.48, 0.10);
         // the soot at the flames' tips: nearly black, lit a little by the
         // sky and the sun, and by the fire under it
-        let soot_lit = vec3<f32>(0.035, 0.03, 0.028) * (ambient + sun_col) + vec3<f32>(0.10, 0.02, 0.0);
+        let soot_lit = vec3<f32>(0.035, 0.03, 0.028) * (ambient + sun_col);
         let sigma = p.smoke.x;
         let zone = p.hi.w;
         let t = globals.time;
@@ -934,7 +966,7 @@ fn fragment(in: FullscreenVertexOutput) -> Out {
                         let soot = flame_soot(a.x, a.y) * a.z * p.flame2.z;
                         if soot > 0.01 {
                             let absorbed = 1.0 - exp(-soot * run * SOOT_SIGMA);
-                            col += soot_lit * absorbed * trans;
+                            col += soot_light(a.x, a.y, soot_lit) * absorbed * trans;
                             fog_at += pos * absorbed * trans;
                             fog_w += absorbed * trans;
                             trans *= 1.0 - absorbed;
@@ -957,7 +989,12 @@ fn fragment(in: FullscreenVertexOutput) -> Out {
                             if dens > 0.002 {
                                 n_hit += 1.0;
                                 let absorbed = 1.0 - exp(-dens * dpart * p.flame.y);
-                                col += flame_ramp(flame_temp(over, yr)) * p.flame.x * absorbed * trans;
+                                // A crossing can have its midpoint in clear air.
+                                // Average the temperature coordinate over the
+                                // burning interval alone, as density already
+                                // accounts for the fraction inside the edge.
+                                let hot = 0.5 * (max(fa, 0.0) + max(fb, 0.0));
+                                col += flame_ramp(flame_temp(hot, yr)) * p.flame.x * absorbed * trans;
                                 fog_at += (eye + dir * sm) * absorbed * trans;
                                 fog_w += absorbed * trans;
                                 fl_w += absorbed * trans;
@@ -969,7 +1006,7 @@ fn fragment(in: FullscreenVertexOutput) -> Out {
                             let soot = flame_soot(over, yr) * much * p.flame2.z;
                             if soot > 0.01 {
                                 let absorbed = 1.0 - exp(-soot * dpart * SOOT_SIGMA);
-                                col += soot_lit * absorbed * trans;
+                                col += soot_light(over, yr, soot_lit) * absorbed * trans;
                                 fog_at += (eye + dir * sm) * absorbed * trans;
                                 fog_w += absorbed * trans;
                                 trans *= 1.0 - absorbed;

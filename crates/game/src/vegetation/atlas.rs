@@ -56,6 +56,14 @@ fn png_size(png: &[u8]) -> [u32; 2] {
     [be(16), be(20)]
 }
 
+// Views sit at bottom right. The phone pack keeps 64px views and
+// the full packs use 96px. Keep in sync with view_side in plant_common.
+fn packed_size(authored: [u32; 2], scans: [u32; 2], views: [u32; 2]) -> [u32; 2] {
+    let w = authored[0].max(scans[0]);
+    let h = authored[1] + scans[1];
+    [w + views[0], h.max(views[1])]
+}
+
 pub fn layout() -> Layout {
     static LAYOUT: std::sync::OnceLock<Layout> = std::sync::OnceLock::new();
     *LAYOUT.get_or_init(|| {
@@ -63,7 +71,9 @@ pub fn layout() -> Layout {
         match crate::models::scans() {
             Some(s) => {
                 let scans = [s.index.atlas.width, s.index.atlas.height];
-                Layout { width: authored[0].max(scans[0]), height: authored[1] + scans[1], authored, scans_y: authored[1], scans }
+                let views = s.views.as_deref().map(png_size).unwrap_or_default();
+                let [width, height] = packed_size(authored, scans, views);
+                Layout { width, height, authored, scans_y: authored[1], scans }
             }
             None => Layout { width: authored[0], height: authored[1], authored, scans_y: authored[1], scans: [0, 0] },
         }
@@ -93,6 +103,14 @@ pub fn plant_atlas() -> Atlas {
     for (src, sw, sh, y0) in [(&authored, aw as usize, ah as usize, 0usize), (&cards, cw as usize, ch as usize, l.scans_y as usize)] {
         for y in 0..sh {
             base[((y0 + y) * w) * 4..((y0 + y) * w + sw) * 4].copy_from_slice(&src[y * sw * 4..(y + 1) * sw * 4]);
+        }
+    }
+    if let Some(png) = &scans.views {
+        let (pixels, vw, vh) = decode(png);
+        for (y, row) in pixels.chunks_exact(vw as usize * 4).enumerate() {
+            let (x, y) = (w - vw as usize, h - vh as usize + y);
+            let at = (y * w + x) * 4;
+            base[at..at + row.len()].copy_from_slice(row);
         }
     }
     let (data, levels) = mip_chain(base, w, h, ATLAS_MIPS);
@@ -187,6 +205,14 @@ fn mip_chain(base: Vec<u8>, w: usize, h: usize, max_levels: u32) -> (Vec<u8>, u3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn views_fit_the_three_scan_packs() {
+        let size = |side, tile: u32| packed_size([1024, 512], [side, side], [32 * tile, 48 * tile]);
+        assert_eq!(size(1024, 64), [3072, 3072]);
+        assert_eq!(size(2048, 96), [5120, 4608]);
+        assert_eq!(size(4096, 96), [7168, 4608]);
+    }
 
     /// Every mip level keeps the canopy tiles opaque and the leaf tiles'
     /// share of leaf texels near the base's.

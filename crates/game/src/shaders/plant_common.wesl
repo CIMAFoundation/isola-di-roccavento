@@ -226,3 +226,60 @@ fn hole_at(p: vec3<f32>, px_m: f32) -> f32 {
 fn burn_gone(p: vec3<f32>, prog: f32) -> f32 {
     return smoothstep(0.20, 0.48, burn_front(p, prog));
 }
+
+// One pair of rows per scan, counted from the bottom. Horizontal frames
+// wrap at north. Four inclinations include the vertical map camera.
+struct ViewQuad {
+    vertex: PlantVertex,
+    frames: vec3<f32>,
+    uv: vec2<f32>,
+}
+
+fn face_view(v: PlantVertex, toward: vec3<f32>) -> ViewQuad {
+    var q: ViewQuad;
+    q.vertex = v;
+    q.uv = v.uv;
+    if v.card_b.w > 0.0 {
+        let scale = 2.0 * v.card_a.w;
+        let yaw = v.foot_yaw.w;
+        let ray = turn(toward, cos(yaw), -sin(yaw)) / vec3<f32>(scale*v.size.x, v.size.y, scale*v.size.x);
+        let eye = normalize(ray + vec3<f32>(0.0, 0.0, 1e-7));
+        let az = atan2(eye.x, eye.z);
+        let el = asin(clamp(eye.y, 0.0, 1.0));
+        let right = vec3<f32>(cos(az), 0.0, -sin(az));
+        let up = cross(eye, right);
+        let offset = (v.position.xy * 2.0 - 1.0) * v.position.z;
+        let local = right * offset.x + up * offset.y;
+        q.vertex.position = vec3<f32>(local.x * scale, 0.5 + local.y, local.z * scale);
+        q.frames = vec3<f32>(fract(az / 6.2831853) * 8.0, el * 1.9098593, round(v.card_b.w * 127.0));
+        q.uv = vec2<f32>(v.position.x, 1.0 - v.position.y);
+    }
+    return q;
+}
+
+// Only the light pack fits within 4096 pixels with views attached.
+fn view_side() -> f32 {
+    return select(64.0, 96.0, textureDimensions(atlas, 0).x > 4096u);
+}
+
+// Explicit gradients avoid a mip jump at the azimuth seam. Clamp inside
+// each frame at the chosen mip so filtering cannot pick a neighbouring tree.
+fn sample_views(frames: vec3<f32>, uv: vec2<f32>, mip: f32, surface: f32) -> vec4<f32> {
+    let size = vec2<f32>(textureDimensions(atlas, 0));
+    let pad = 0.5 * exp2(ceil(mip));
+    let side = view_side();
+    let pixel = clamp(uv * side, vec2<f32>(pad), vec2<f32>(side - pad));
+    let base = size - vec2<f32>(32.0, frames.z * 2.0 - surface) * side + pixel;
+    let f = fract(frames.xy);
+    var result = vec4<f32>(0.0);
+    for (var i = 0u; i < 4u; i++) {
+        let step_uv = vec2<f32>(f32(i & 1u), f32(i >> 1u));
+        let weight = mix(1.0 - f, f, step_uv);
+        let frame = floor(frames.xy) + step_uv;
+        let column = (frame.x % 8.0) + 8.0 * min(frame.y, 3.0);
+        let texel = textureSampleLevel(atlas, atlas_sampler, (base + vec2<f32>(column * side, 0.0)) / size, mip);
+        let a = weight.x * weight.y * texel.a;
+        result += vec4<f32>(texel.rgb * a, a);
+    }
+    return vec4<f32>(result.rgb / max(result.a, 1e-5), result.a);
+}

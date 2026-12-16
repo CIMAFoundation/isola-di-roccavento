@@ -88,6 +88,11 @@ pub struct PlantMesh {
 }
 
 impl PlantMesh {
+    pub(super) fn is_impostor(&self) -> bool {
+        // Only baked quads store a positive view row in card_b.w.
+        self.vertices.get(35).is_some_and(|&row| row as i8 > 0)
+    }
+
     pub fn triangles(&self) -> usize {
         self.indices.len() / 3
     }
@@ -131,6 +136,29 @@ pub fn variety_mesh(name: &'static str, tier: Tier) -> PlantMesh {
         levels.iter().find_map(|level| scans.level(plant, level))
     });
     let level = |l: &str| crate::models::scan_of(name).and_then(|p| crate::models::scans()?.level(p, l));
+    if matches!(tier, Tier::Proxy | Tier::Far) && !far_lumps() {
+        let view = crate::models::scans().filter(|s| s.views.is_some()).and_then(|scans| {
+            Some((crate::models::scan_of(name)?, scans, level("lod1")?))
+        });
+        if let Some((plant, scans, (vertices, _, rgb))) = view {
+            // bake_views.py packs scans in lexical order, two rows each.
+            let row = scans.index.plants.keys().filter(|k| k.as_str() > plant).count();
+            let radius = vertices.iter().map(|v| (Vec3::from(v.position) - Vec3::Y * 0.5).length()).fold(0.0, f32::max) * 1.05;
+            let [r, g, blue] = leaf_tint(rgb, super::canopy::crown_colour(name));
+            let stretch = scan_stretch(name);
+            for (x, y) in [(0., 0.), (1., 0.), (1., 1.), (0., 1.)] {
+                let i = b.vertex(Vec3::new(x, y, 0.), Some(Vec3::Z), Kind::Leaf, [0.; 2], [r, g, blue, 0.8]);
+                b.stretch[i as usize] = stretch;
+            }
+            b.indices.extend([0, 1, 2, 0, 2, 3]);
+            let mut mesh = b.finish(true, true);
+            for v in mesh.vertices.chunks_exact_mut(VERTEX_BYTES as usize) {
+                v[8..12].copy_from_slice(&radius.to_le_bytes());
+                v[35] = (row + 1) as u8; // card_b.w, positive only on these quads
+            }
+            return mesh;
+        }
+    }
     // a town cypress (the scanned fir drawn slim): a closed column inside
     // its cards up close, the column alone far away (`Builder::cypress_core`)
     if let Some((reach, colour)) = cypress_core_of(name) {
@@ -1149,7 +1177,7 @@ mod tests {
                 assert!(m.indices.iter().all(|&i| (i as usize) < m.vertex_count()), "{name} {tier:?}");
                 for i in 0..m.vertex_count() {
                     let p = m.position(i);
-                    assert!(p.y >= -0.5 && p.y <= 1.3 && p.x.abs() <= 1.3 && p.z.abs() <= 1.3, "{name} {tier:?}: {p}");
+                    assert!(p.y >= -0.5 && p.y <= 1.3 && p.x.abs() <= 1.3 && (m.is_impostor() || p.z.abs() <= 1.3), "{name} {tier:?}: {p}");
                 }
                 let kinds: Vec<i8> = (0..m.vertex_count()).map(|i| m.vertices[i * VERTEX_BYTES as usize + 15] as i8).collect();
                 match tier {
@@ -1219,6 +1247,10 @@ mod tests {
                 let model = variety_mesh(name, Tier::Full).triangles();
                 for (tier, grain) in [(Tier::Proxy, VOXELS_FINE), (Tier::Far, VOXELS_COARSE)] {
                     let m = variety_mesh(name, tier);
+                    if m.is_impostor() {
+                        assert!(m.double_sided && m.cutout && m.triangles() == 2);
+                        continue;
+                    }
                     assert!(!m.double_sided && !m.cutout, "{name} {tier:?}: opaque and single-sided");
                     assert!(m.triangles() >= 2 && m.triangles() <= grain.faces * 2, "{name} {tier:?}: {} triangles", m.triangles());
                     assert!(tier == Tier::Proxy || m.triangles() <= model.max(60), "{name}: {} far triangles for a model of {model}", m.triangles());

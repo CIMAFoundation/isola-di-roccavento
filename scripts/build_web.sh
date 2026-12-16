@@ -74,7 +74,8 @@ for sub in ("data/scenarios/rocca_ventosa", "data/behaviours", "data/i18n", "dat
             # the terrain's baked meshes (`terrain_bake`) go as they are
             if rel.startswith("assets/") and not rel.startswith("assets/terrain/") and (not rel.endswith((".json", ".png")) or "preview" in rel or "_scans" in rel or "_real" in rel or rel == "assets/brand/cima_logo_white.png"):
                 continue
-            files.append(rel)
+            if n not in ("foliage_views.png", "foliage_views_lite.png"):
+                files.append(rel)
 files.append("data/fuels_eu12.json")
 manifest = []
 
@@ -117,6 +118,10 @@ def scans_for_the_web(shrink):
     # vehicles (tools/units/build_real_vehicles.py, units.rs) and house models
     # (tools/buildings/build_real_houses.py, buildings::house_models): as they are
     light = shrink > 2
+    # Keep one logical path so the browser fetches only its own resolution.
+    views = os.path.join(src, "foliage_views_lite.png" if light else "foliage_views.png")
+    if os.path.exists(views):
+        found.append(("assets/models/foliage_views.png", open(views, "rb").read()))
     for n in ("rocca_scans.json", "vehicles_real.json", "houses_real.json", "houses_real.bin"):
         if os.path.exists(os.path.join(src, n)) and not (light and n in ("rocca_scans.json", "vehicles_real.json")):
             found.append(("assets/models/" + n, open(os.path.join(src, n), "rb").read()))

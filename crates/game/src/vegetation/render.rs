@@ -84,7 +84,8 @@ const FULL_SHADOW_M: f32 = 250.0;
 /// `MID_M`, then its `lod2` ([`Tier::Full`], built for 150 m) up to
 /// `SCAN_FAR_M` (or the LOD distance, if nearer). Each a little farther
 /// than it was built for: «vorrei dei modelli dettagliati da vicino».
-/// Beyond, the plant is drawn in boxes made of its `lod2`
+/// With a baked atlas, impostors replace lod2 sooner (see scan_defaults).
+/// Without it, the plant is drawn in boxes made of its `lod2`
 /// (`meshes::Builder::scan_voxels`): small ones ([`Tier::Proxy`]) up to
 /// `SCAN_LUMP_M`, fewer and larger ([`Tier::Far`]) past it.
 /// `KIOSK_SCAN_LOD=<near>,<mid>,<far>,<lumps>` (m) for trials (web:
@@ -107,19 +108,29 @@ const SCAN_LUMP_M: f32 = 1500.0;
 /// as this profile's plant LOD (`Graphics::BASSA.lod_m`).
 const LIGHT_SCAN_LOD: [f32; 4] = [20.0, 90.0, 600.0, 1500.0];
 
-fn scan_lod() -> [f32; 4] {
-    static LOD: std::sync::OnceLock<[f32; 4]> = std::sync::OnceLock::new();
-    *LOD.get_or_init(|| {
+// A 17 m pine at 430 m spans ~95 pixels at 2000 px and 45° vertical
+// FOV. On the light profile it spans ~64 pixels at 320 m and 1000 px.
+// Selection uses the nearest point of each group or quadtree node.
+fn scan_defaults(light: bool, impostor: bool) -> [f32; 4] {
+    let mut levels = if light { LIGHT_SCAN_LOD } else { [NEAR_M, MID_M, SCAN_FAR_M, SCAN_LUMP_M] };
+    if impostor {
+        levels[2] = if light { 320.0 } else { 430.0 };
+    }
+    levels
+}
+
+fn scan_lod(impostor: bool) -> [f32; 4] {
+    static LOD: std::sync::OnceLock<[[f32; 4]; 2]> = std::sync::OnceLock::new();
+    LOD.get_or_init(|| {
         let trial = if cfg!(target_arch = "wasm32") { crate::quality::web_param("scan_lod") } else { std::env::var("KIOSK_SCAN_LOD").ok() };
         let v: Vec<f32> = trial.unwrap_or_default().split(',').filter_map(|x| x.trim().parse().ok()).collect();
         if v.len() == 4 {
-            [v[0], v[1], v[2], v[3]]
-        } else if crate::models::scans().is_some() && crate::quality::Graphics::light() {
-            LIGHT_SCAN_LOD
+            [[v[0], v[1], v[2], v[3]]; 2]
         } else {
-            [NEAR_M, MID_M, SCAN_FAR_M, SCAN_LUMP_M]
+            let light = crate::models::scans().is_some() && crate::quality::Graphics::light();
+            [scan_defaults(light, false), scan_defaults(light, true)]
         }
-    })
+    })[impostor as usize]
 }
 
 /// The depth from the camera (m) at which cascade `index` of a sun begins
@@ -168,10 +179,9 @@ fn pick_caster(band: impl Fn(f32) -> u8, begins: f32, beyond: f32, coarse: f32) 
 
 /// The band of a plant at `d`: 3 near, 4 mid, 0 full (an authored plant
 /// draws its model in all three), 1 proxy, 2 far. A scanned plant
-/// (`scanned`) changes to its `lod3` (the proxy band) and to its lumps
-/// (the far band) at its own distances.
-fn plant_band(d: f32, lod_m: f32, far_m: f32, scanned: bool) -> u8 {
-    let [near, mid, scan_far, lumps] = scan_lod();
+/// (`scanned`) changes to its proxy and far bands at its own distances.
+fn plant_band(d: f32, lod_m: f32, far_m: f32, scanned: bool, levels: [f32; 4]) -> u8 {
+    let [near, mid, scan_far, lumps] = levels;
     let full_m = if scanned { scan_far.min(lod_m) } else { lod_m };
     let far_m = if scanned { lumps.max(full_m) } else { far_m };
     if lod_m > 0.0 && d < full_m {
@@ -951,7 +961,8 @@ fn queue_plants(
                 let group = &scene.groups[g];
                 let tier = |t: Tier| group.tiers[t as usize];
                 let scanned = tier(Tier::Near).is_some();
-                let band = |d: f32| plant_band(d, lod_m, far_m, scanned);
+                let levels = scan_lod(tier(Tier::Proxy).is_some_and(|id| scene.meshes[id as usize].is_impostor()));
+                let band = |d: f32| plant_band(d, lod_m, far_m, scanned, levels);
                 runs.clear();
                 if lod_per_tile() {
                     runs.push((whole(0.0), 0, drawn(g)));
@@ -1073,7 +1084,8 @@ fn queue_plants(
                     let group = &scene.groups[g];
                     let tier = |t: Tier| group.tiers[t as usize];
                     let scanned = tier(Tier::Near).is_some();
-                    let band = |d: f32| plant_band(d, lod_m, far_m, scanned);
+                    let levels = scan_lod(tier(Tier::Proxy).is_some_and(|id| scene.meshes[id as usize].is_impostor()));
+                    let band = |d: f32| plant_band(d, lod_m, far_m, scanned, levels);
                     runs.clear();
                     if lod_per_tile() {
                         runs.push((if full { 0 } else if far { 2 } else { 1 }, 0, drawn(g)));
@@ -1244,10 +1256,23 @@ mod tests {
         assert!(left_out * 2 > tried, "{left_out} of {tried} left out");
     }
 
+    #[test]
+    fn only_baked_scan_proxies_move_closer() {
+        for (light, start, old) in [(false, 430.0, 755.0), (true, 320.0, 600.0)] {
+            let levels = scan_defaults(light, true);
+            let band = |d| plant_band(d, 1400.0, 2800.0, true, levels);
+            assert_eq!(band(start - 0.1), 0);
+            assert_eq!(band(start), 1);
+            assert_eq!(plant_band(start, 1400.0, 2800.0, false, levels), 0);
+            assert_eq!(scan_defaults(light, false)[2], old);
+            assert_eq!(pick_by_band(band)(start - 1.0, start + 1.0, false), Pick::Split);
+        }
+    }
+
     /// What a cascade's pick does with the nodes round where it begins.
     #[test]
     fn a_cascade_casts_what_reads_it_as_drawn() {
-        let band = |d: f32| plant_band(d, 1400.0, 2800.0, true);
+        let band = |d: f32| plant_band(d, 1400.0, 2800.0, true, scan_defaults(false, true));
         // a cascade read from 206 m, shadows no longer than 250 m, a texel as a pixel at 900 m
         let pick = pick_caster(band, 206.0, -44.0, 900.0);
         // read by its far part: as drawn by its nearest point, whole only past the beginning
@@ -1311,11 +1336,19 @@ mod tests {
                     }
                     let d = eye.distance(eye.clamp(tile.lo, tile.hi));
                     let (near, far) = (d < lod_m, d >= lod_m && d > far_m);
-                    let band = |d: f32| if lod_m > 0.0 && d < lod_m { 0 } else if d > far_m { 2 } else { 1 };
                     for g in tile.groups.clone() {
                         let group = &scene.groups[g];
                         let tier = |t: Tier| group.tiers[t as usize];
-                        let mesh = |b: u8| match b { 0 => tier(Tier::Full), 2 => tier(Tier::Far), _ => None }.or(tier(Tier::Proxy));
+                        let scanned = tier(Tier::Near).is_some();
+                        let levels = scan_lod(tier(Tier::Proxy).is_some_and(|id| scene.meshes[id as usize].is_impostor()));
+                        let band = |d| plant_band(d, lod_m, far_m, scanned, levels);
+                        let mesh = |b: u8| match b {
+                            3 => tier(Tier::Near).or(tier(Tier::Full)),
+                            4 => tier(Tier::Mid).or(tier(Tier::Full)),
+                            0 => tier(Tier::Full),
+                            2 => tier(Tier::Far),
+                            _ => None,
+                        }.or(tier(Tier::Proxy));
                         dt += 1;
                         tt += group.count as usize * tris(mesh(if near { 0 } else if far { 2 } else { 1 }));
                         runs.clear();

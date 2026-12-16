@@ -229,6 +229,7 @@ pub struct Scans {
     pub index: ScanIndex,
     pub data: Vec<u8>,
     pub atlas_png: Vec<u8>,
+    pub views: Option<Vec<u8>>,
 }
 
 /// One vertex of a scanned level (`to_game.py`, `VERTEX_BYTES`).
@@ -285,7 +286,7 @@ pub fn scans() -> Option<&'static Scans> {
             }
             let read = |name: &str| scan_file(name).map_err(|e| warn!("scanned plants: {name}: {e}")).ok();
             let index = serde_json::from_slice(&read("vegetation_scans.json")?).map_err(|e| warn!("scanned plants: {e}")).ok()?;
-            Some(Scans { index, data: read("vegetation_scans.bin")?, atlas_png: read("foliage_scans.png")? })
+            Some(Scans { index, data: read("vegetation_scans.bin")?, atlas_png: read("foliage_scans.png")?, views: read("foliage_views.png") })
         })
         .as_ref()
 }
