@@ -173,6 +173,34 @@ fn pan(orbit: &mut OrbitCamera, delta: Vec2, viewport_height: f32) {
     orbit.focus += rot * Vec3::new(-delta.x, 0.0, -delta.y / tilt) * scale;
 }
 
+#[derive(Default)]
+pub struct PhotoCamera {
+    flying: bool,
+    floating_orbit: bool,
+    yaw: f32,
+    pitch: f32,
+}
+
+impl PhotoCamera {
+    fn start_flight(&mut self, forward: Vec3) {
+        self.flying = true;
+        self.yaw = (-forward.x).atan2(-forward.z);
+        self.pitch = forward.y.asin().clamp(NADIR_PITCH, -NADIR_PITCH);
+    }
+
+    fn rotation(&self) -> Quat {
+        Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, 0.0)
+    }
+
+    fn orbit_from_eye(&mut self, orbit: &mut OrbitCamera, eye: Vec3) {
+        self.flying = false;
+        self.floating_orbit = true;
+        orbit.yaw = self.yaw;
+        orbit.pitch = self.pitch;
+        orbit.focus = eye + self.rotation() * Vec3::NEG_Z * orbit.distance;
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn camera(
     mut kiosk: ResMut<Kiosk>,
@@ -190,7 +218,7 @@ pub fn camera(
     mut last_cursor: Local<Option<Vec2>>,
     mut tracked: Local<Option<(Vec2, f32)>>,
     mut smooth_h: Local<Option<(f32, f32)>>,
-    mut was_intro: Local<bool>,
+    (mut was_intro, mut photo_camera): (Local<bool>, Local<PhotoCamera>),
 ) {
     input.motion.clear();
     let cursor = windows.single().ok().and_then(|w| w.cursor_position());
@@ -263,6 +291,73 @@ pub fn camera(
     drag.left &= buttons.pressed(MouseButton::Left) && window.is_some_and(|w| w.focused);
     drag.right &= buttons.pressed(MouseButton::Right) && window.is_some_and(|w| w.focused);
     drag.middle &= buttons.pressed(MouseButton::Middle) && window.is_some_and(|w| w.focused);
+
+    if kiosk.photo.as_ref().is_some_and(|p| p.fly_camera) {
+        let starting = !photo_camera.flying;
+        if starting {
+            photo_camera.start_flight(*tf.forward());
+        }
+        let previous_eye = tf.translation;
+        let previous_aim = (photo_camera.yaw, photo_camera.pitch);
+        let dt = time.delta_secs().min(0.1);
+        let keyboard = !focus.keyboard && window.is_some_and(|w| w.focused);
+        let axis = |positive, negative| {
+            f32::from(keyboard && input.keys.pressed(positive))
+                - f32::from(keyboard && input.keys.pressed(negative))
+        };
+        let direction = Vec3::new(
+            padview.pan.x + axis(KeyCode::KeyD, KeyCode::KeyA),
+            padview.zoom + axis(KeyCode::KeyE, KeyCode::KeyQ),
+            -padview.pan.y + axis(KeyCode::KeyS, KeyCode::KeyW),
+        ).clamp_length_max(1.0);
+        let touch_delta = if focus.pointer {
+            Vec2::ZERO
+        } else {
+            input.touches.iter().next().map_or(Vec2::ZERO, |touch| touch.delta())
+        };
+        let look = if drag.right || drag.left && drag.moved >= CLICK_PX {
+            delta
+        } else {
+            touch_delta
+        };
+        let yaw = padview.look.x + axis(KeyCode::ArrowRight, KeyCode::ArrowLeft);
+        let pitch = padview.look.y + axis(KeyCode::ArrowUp, KeyCode::ArrowDown);
+        photo_camera.yaw -= yaw * 1.6 * dt + look.x * 0.005;
+        photo_camera.pitch = (photo_camera.pitch + pitch * 0.9 * dt - look.y * 0.004)
+            .clamp(NADIR_PITCH, -NADIR_PITCH);
+        tf.rotation = photo_camera.rotation();
+
+        // Move at a useful pace both near the ground and from high above it.
+        let terrain = &sim.scn.terrain;
+        let ground = |point| terrain.height_at(crate::frame::to_world(point));
+        let height = tf.translation.y - ground(tf.translation);
+        let speed = (height * 0.75).clamp(20.0, 2_500.0);
+        tf.translation += Quat::from_rotation_y(photo_camera.yaw) * direction * (speed * dt);
+        if over_map {
+            let forward = *tf.forward();
+            tf.translation += forward * (scroll.clamp(-6.0, 6.0) + pinch * 8.0) * speed * 0.1;
+        }
+        tf.translation.y = tf.translation.y.max(ground(tf.translation) + 4.0);
+        let eye = tf.translation;
+        let forward = *tf.forward();
+        let moved = eye != previous_eye || (photo_camera.yaw, photo_camera.pitch) != previous_aim;
+        if starting || moved {
+            if let Some(point) = crate::pick::ray_ground(&sim.scn, eye, forward) {
+                orbit.distance = eye.distance(crate::frame::to_bevy(point, terrain.height_at(point)))
+                    .clamp(20.0, MAX_DIST);
+            }
+        }
+        orbit.focus = eye + forward * orbit.distance;
+        return;
+    }
+    if photo_camera.flying && photo {
+        photo_camera.orbit_from_eye(&mut orbit, tf.translation);
+        tf.rotation = photo_camera.rotation();
+        return;
+    }
+    if !photo {
+        *photo_camera = PhotoCamera::default();
+    }
 
     let dragging = (drag.left && drag.moved >= CLICK_PX) || drag.right || drag.middle;
     let touched = input.touches.iter_just_pressed().next().is_some()
@@ -587,14 +682,24 @@ pub fn camera(
     }
     let freecam = photo || kiosk.freecam && kiosk.phase == Phase::Intro;
     // the opening looks level at the sunrise; the director's shots stay lower
-    let max_pitch = if photo { 0.0 } else if kiosk.opening.is_some() { -0.01 } else if kiosk.phase == Phase::Intro && !kiosk.frozen && !freecam { INTRO_MAX_PITCH } else { MAX_PITCH };
+    let max_pitch = if photo_camera.floating_orbit {
+        -NADIR_PITCH
+    } else if photo {
+        0.0
+    } else if kiosk.opening.is_some() {
+        -0.01
+    } else if kiosk.phase == Phase::Intro && !kiosk.frozen && !freecam {
+        INTRO_MAX_PITCH
+    } else {
+        MAX_PITCH
+    };
     // the phone's top-down start is steeper than the computer's steepest
     orbit.pitch = orbit.pitch.clamp(if mobile_web || photo { NADIR_PITCH } else { MIN_PITCH }, max_pitch);
     let min_dist = if photo { 20.0 } else { MIN_DIST * shot_zoom().min(1.0) };
     orbit.distance = orbit.distance.clamp(min_dist, MAX_DIST);
     let off = Vec2::new(orbit.focus.x - home.x, orbit.focus.z - home.z);
     let reach = if freecam { SCENIC_RADIUS_M } else { PAN_RADIUS_M };
-    if off.length() > reach {
+    if !photo_camera.floating_orbit && off.length() > reach {
         let c = off.normalize() * reach;
         orbit.focus.x = home.x + c.x;
         orbit.focus.z = home.z + c.y;
@@ -625,7 +730,9 @@ pub fn camera(
     } else {
         terrain.height_at(crate::frame::to_world(orbit.focus))
     };
-    orbit.focus.y = sf;
+    if !photo_camera.floating_orbit {
+        orbit.focus.y = sf;
+    }
     let dir = Vec3::new(orbit.yaw.sin() * orbit.pitch.cos(), -orbit.pitch.sin(), orbit.yaw.cos() * orbit.pitch.cos());
     tf.translation = orbit.focus + dir * orbit.distance;
     if photo {
@@ -842,5 +949,30 @@ pub fn curtain(
     }
     if shut {
         clear.0 = Color::BLACK;
+    }
+}
+
+#[cfg(test)]
+mod photo_camera_tests {
+    use super::*;
+
+    #[test]
+    fn orbit_and_flight_share_the_same_eye_and_aim() {
+        let eye = Vec3::new(340.0, 84.0, -764.0);
+        let mut photo = PhotoCamera::default();
+        for (yaw, pitch) in [(0.8, -0.9), (-2.2, 0.42), (2.9, NADIR_PITCH)] {
+            let rotation = Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0);
+            let forward = rotation * Vec3::NEG_Z;
+            photo.start_flight(forward);
+            assert!((photo.rotation() * Vec3::NEG_Z).abs_diff_eq(forward, 0.0001));
+
+            let mut orbit = OrbitCamera { distance: 80.0, ..default() };
+            photo.orbit_from_eye(&mut orbit, eye);
+            assert!(!photo.flying);
+            assert!(photo.floating_orbit);
+            let view = super::eye(orbit.focus, orbit.yaw, orbit.pitch, orbit.distance);
+            assert!(view.translation.abs_diff_eq(eye, 0.002));
+            assert!((*view.forward()).abs_diff_eq(forward, 0.0001));
+        }
     }
 }

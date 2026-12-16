@@ -62,6 +62,7 @@ pub struct PhotoMode {
     pub hour: Option<f32>,
     pub clouds: f32,
     pub haze_visibility_m: f32,
+    pub fly_camera: bool,
     panel: bool,
     page: Page,
     fov_deg: Option<f32>,
@@ -84,6 +85,7 @@ impl Default for PhotoMode {
             hour: None,
             clouds: CLOUD_COVERAGE,
             haze_visibility_m: HAZE_VISIBILITY_M,
+            fly_camera: false,
             panel: true,
             page: Page::default(),
             fov_deg: None,
@@ -111,6 +113,7 @@ impl PhotoMode {
         *self = Self {
             panel: self.panel,
             page: self.page,
+            fly_camera: self.fly_camera,
             base_fov_deg: self.base_fov_deg,
             auto_focus_m: self.auto_focus_m,
             shot: std::mem::take(&mut self.shot),
@@ -135,7 +138,7 @@ impl PhotoMode {
                 if x != 0.0 {
                     change(self.fov_deg.get_or_insert(self.base_fov_deg), x * 35.0, FOV);
                 }
-                if pad.photo_dof && DEPTH_PREPASS_TEXTURE_SUPPORTED {
+                if pad.photo_start && DEPTH_PREPASS_TEXTURE_SUPPORTED {
                     self.dof = match self.dof {
                         None => Some(DepthOfFieldMode::Gaussian),
                         Some(DepthOfFieldMode::Gaussian) => Some(DepthOfFieldMode::Bokeh),
@@ -167,6 +170,9 @@ impl PhotoMode {
                 change(&mut self.warmth, z * 0.7, WARMTH);
             }
             Page::Framing => {
+                if pad.photo_start {
+                    self.fly_camera = !self.fly_camera;
+                }
                 change(&mut self.roll_deg, x * 65.0, ROLL);
                 if pad.photo_option {
                     self.grid = !self.grid;
@@ -352,6 +358,9 @@ pub(super) fn draw(
         }
         if photo.shot == Shot::Idle {
             photo.adjust(pad, dt, scene_hour);
+            if keyboard && keys.just_pressed(KeyCode::KeyC) {
+                photo.fly_camera = !photo.fly_camera;
+            }
         }
     }
     if photo.shot != Shot::Idle || !photo.panel {
@@ -393,11 +402,14 @@ pub(super) fn draw(
                     }
                 });
                 if connected {
+                    let (move_label, trigger_label) = if photo.fly_camera {
+                        (rocca::tr!("Vola"), rocca::tr!("Quota"))
+                    } else {
+                        (rocca::tr!("muovi la mappa"), rocca::tr!("zoom"))
+                    };
                     ui.label(format!(
-                        "L · {}    R · {}    LT/RT · {}",
-                        rocca::tr!("muovi la mappa"),
+                        "L · {move_label}    R · {}    LT/RT · {trigger_label}",
                         rocca::tr!("ruota e inclina"),
-                        rocca::tr!("zoom")
                     ));
                     ui.label(format!(
                         "Y · {}    A · {}    B · {}",
@@ -536,6 +548,18 @@ fn page_controls(ui: &mut egui::Ui, photo: &mut PhotoMode, connected: bool, scen
             );
         }
         Page::Framing => {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut photo.fly_camera, false, rocca::tr!("Camera orbitale"));
+                ui.selectable_value(&mut photo.fly_camera, true, rocca::tr!("Camera libera"));
+                ui.weak(if connected { "Start" } else { "C" });
+            });
+            if photo.fly_camera && !connected {
+                ui.label(format!(
+                    "WASD · {}    Q/E · {}",
+                    rocca::tr!("Vola"),
+                    rocca::tr!("Quota")
+                ));
+            }
             ui.add(
                 egui::Slider::new(&mut photo.roll_deg, ROLL)
                     .fixed_decimals(0)
@@ -628,6 +652,24 @@ mod tests {
             ));
             assert!(kiosk.shows_marks());
         });
+    }
+
+    #[test]
+    fn start_switches_camera_only_on_framing_page() {
+        let mut photo = PhotoMode::default();
+        let start = PadView {
+            photo_start: true,
+            ..default()
+        };
+        photo.adjust(&start, 0.1, 12.0);
+        assert!(!photo.fly_camera);
+        photo.page = Page::Framing;
+        photo.adjust(&start, 0.1, 12.0);
+        assert!(photo.fly_camera);
+        photo.reset();
+        assert!(photo.fly_camera);
+        photo.adjust(&start, 0.1, 12.0);
+        assert!(!photo.fly_camera);
     }
 
     #[test]
