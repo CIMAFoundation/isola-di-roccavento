@@ -54,6 +54,8 @@ mod browser {
             "player": k.player, "error": k.error, "baseline_ready": k.baseline().is_some(),
             "step": k.step, "expect": k.expect().map(|e| format!("{e:?}")), "selection": format!("{:?}", k.selection),
             "paused": sim.paused(), "over": sim.is_over(),
+            // a burning cell in the middle of the list, as `KIOSK_SNAP`'s `at=front`
+            "front": sim.fire.active_cells().get(sim.fire.active_cells().len() / 2).map(|&c| { let p = sim.scn.world.centre_of(c); [p.x, p.y] }),
             "teams": sim.teams.iter().enumerate().map(|(t, team)| serde_json::json!({ "name": team.name, "status": sim.team_status(t), "hex": team.hex.map(|h| [h.centre().x, h.centre().y]) })).collect::<Vec<_>>(),
             "districts": sim.districts.iter().map(|d| serde_json::json!({ "name": d.name })).collect::<Vec<_>>(),
             "controls": CONTROLS.with(|c| c.borrow().clone()),
@@ -82,6 +84,15 @@ pub fn camera() -> Option<(scenario::Pos, f32, f32, f32)> {
         return Some((scenario::Pos { x, y }, distance, yaw, pitch));
     }
     None
+}
+/// In automation, `roccaPlaytest.hide = 1` takes isochrones, marks and the
+/// interface out of the picture, as `KIOSK_SNAP`'s `ui=0,marks=0,iso=0`.
+pub fn hide() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if active() {
+        return browser::number("hide") > 0.5;
+    }
+    false
 }
 /// In automation, countdowns advance only when the agent asks to elapse time.
 pub fn delta(normal: f32) -> f32 {

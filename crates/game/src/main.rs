@@ -21,7 +21,11 @@ mod coast;
 mod field;
 mod fields;
 mod fire_shader;
+mod fire_lab;
+mod fire_ahead;
+mod fire_fluid;
 mod fire_view;
+mod fire_volumetric;
 mod forecast_view;
 mod forecast_zone;
 mod reach_zone;
@@ -54,12 +58,16 @@ mod rings;
 mod ground_mask;
 mod roads;
 mod shader_lib;
+mod shadow_turns;
 mod sea;
 mod sky;
 mod sky_light;
 mod sim;
 mod sound;
 mod streamed_mesh;
+mod scene_bytes;
+mod scene_feed;
+mod terrain_bake;
 mod terrain_mesh;
 mod terrain_tin;
 mod textures;
@@ -67,6 +75,8 @@ mod ui;
 mod near_cover;
 mod units;
 mod vegetation;
+#[cfg(not(target_arch = "wasm32"))]
+mod hi_trees;
 #[cfg(not(target_arch = "wasm32"))]
 mod veg_lab;
 mod visual_scale;
@@ -83,7 +93,6 @@ mod webgpu_shaders;
 
 use bevy::post_process::bloom::Bloom;
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::CascadeShadowConfigBuilder;
 use bevy_egui::EguiPlugin;
 
 use crate::camera::OrbitCamera;
@@ -98,6 +107,10 @@ fn main() -> anyhow::Result<()> {
     #[cfg(not(target_arch = "wasm32"))]
     if veg_lab::wanted() {
         return veg_lab::run();
+    }
+    // `KIOSK_FUOCO=1`: the fire's volumes on flat ground, every knob in a panel
+    if fire_lab::wanted() {
+        return fire_lab::run();
     }
     let data = std::env::var("ROCCA_DATA").unwrap_or_else(|_| "data".to_string());
     let mut gfx = quality::Graphics::from_env();
@@ -170,6 +183,11 @@ fn main() -> anyhow::Result<()> {
     .insert_resource(bevy::audio::GlobalVolume::new(bevy::audio::Volume::Linear(if std::env::var("KIOSK_SNAP").is_ok() { 0.0 } else { 1.0 })))
     .insert_resource(gfx)
     .insert_resource(bevy::light::DirectionalLightShadowMap { size: gfx.shadow_map })
+    // The island has no point light, and Bevy keeps a shadow cube for them
+    // all the same: six faces of 1024, 24 MB of every build's graphics
+    // memory (counted in the browser, 2026-11-13, a quarter of a phone's
+    // textures). Sixteen texels a face.
+    .insert_resource(bevy::light::PointLightShadowMap { size: 16 })
     .add_plugins(EguiPlugin::default())
     .add_plugins(fonts::FontsPlugin)
     .add_plugins(shader_lib::ShaderLibPlugin)
@@ -186,6 +204,7 @@ fn main() -> anyhow::Result<()> {
     .add_plugins((sky::SkyPlugin, sea::SeaPlugin, boats::BoatsPlugin, landmarks::LandmarksPlugin, coast::CoastPlugin))
     .init_state::<AppState>()
     .init_resource::<units::Glide>()
+    .init_resource::<fire_ahead::FireAhead>()
     .init_resource::<kiosk::snap::SnapView>()
     .init_resource::<kiosk::snap::SnapHide>()
     .init_resource::<record::Recorder>()
@@ -235,6 +254,8 @@ fn main() -> anyhow::Result<()> {
         app.add_plugins(bench::BenchPlugin);
     }
     app.add_plugins(streamed_mesh::StreamedMeshPlugin);
+    app.add_plugins(scene_bytes::SceneBytesPlugin);
+    app.add_plugins(scene_feed::SceneFeedPlugin);
     #[cfg(all(target_arch = "wasm32", not(feature = "webgpu")))]
     app.add_plugins(web_gpu::WebGpuPlugin);
     #[cfg(feature = "webgpu")]
@@ -244,8 +265,13 @@ fn main() -> anyhow::Result<()> {
     app.add_plugins(sound::SoundPlugin);
     app.add_plugins(horizon::HorizonPlugin);
     app.add_plugins(godrays::GodRaysPlugin);
+    app.add_plugins(fire_volumetric::FireVolumetricPlugin);
+    app.add_plugins(fire_fluid::FireFluidPlugin);
     app.add_plugins(render_scale::RenderScalePlugin);
     app.add_plugins(vegetation::PlantRenderPlugin);
+    app.add_plugins(shadow_turns::ShadowTurnsPlugin);
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_plugins(hi_trees::HiTreesPlugin);
     kiosk_systems(&mut app);
     app.add_plugins(forecast_view::ForecastPlugin);
     app.add_systems(PostUpdate, kiosk::snap::redirect_camera);
@@ -288,13 +314,7 @@ fn setup_scene(
     // (11:00 to 14:00), so the shadows lengthen and the light warms as it runs.
     commands.spawn((
         DirectionalLight { shadow_maps_enabled: gfx.shadows, ..default() },
-        bevy::light::CascadeShadowConfig::from(CascadeShadowConfigBuilder {
-            num_cascades: gfx.cascades,
-            minimum_distance: 2.0,
-            maximum_distance: gfx.shadow_distance,
-            first_cascade_far_bound: 80.0,
-            overlap_proportion: 0.3,
-        }),
+        gfx.sun_cascades(),
         sky::Sun,
         bevy::camera::visibility::RenderLayers::from_layers(&[0, terrain_mesh::SHADOW_LAYER]),
     ));
@@ -330,20 +350,25 @@ fn setup_scene(
     if gfx.bloom {
         camera.insert(Bloom { intensity: 0.20, ..Bloom::NATURAL });
     }
-    // The depth prepass is there for the depth of field only, which reads the
-    // depth at screen resolution: off while the scene is scaled (`render_scale`).
+    // The depth of field reads the depth at screen resolution: off while the
+    // scene is scaled (`render_scale`). It reads the main pass's own depth
+    // (Bevy adds the texture binding to it): no depth prepass with it. There
+    // was one until 2026-11-13, «for the depth of field only», which never
+    // read it: terrain, houses and rocks were drawn twice, at four samples,
+    // for nothing (only Mario's outline reads a prepass, and asks for its
+    // own). `KIOSK_PREPASS=1` puts it back, to measure it.
     if gfx.dof && render_scale::whole(gfx.render_scale) {
-        camera.insert((
-            bevy::core_pipeline::prepass::DepthPrepass,
-            bevy::post_process::dof::DepthOfField {
-                mode: bevy::post_process::dof::DepthOfFieldMode::Gaussian,
-                focal_distance: distance,
-                sensor_height: 0.01866,
-                aperture_f_stops: 0.012,
-                max_circle_of_confusion_diameter: 48.0,
-                max_depth: 12_000.0,
-            },
-        ));
+        camera.insert(bevy::post_process::dof::DepthOfField {
+            mode: bevy::post_process::dof::DepthOfFieldMode::Gaussian,
+            focal_distance: distance,
+            sensor_height: 0.01866,
+            aperture_f_stops: 0.012,
+            max_circle_of_confusion_diameter: 48.0,
+            max_depth: 12_000.0,
+        });
+        if std::env::var_os("KIOSK_PREPASS").is_some() {
+            camera.insert(bevy::core_pipeline::prepass::DepthPrepass);
+        }
     }
 }
 
@@ -361,6 +386,31 @@ fn teardown_scene(
     }
 }
 
+/// Tells the page the game has drawn, so it takes its loading screen away
+/// (`window.roccaGameDrawn`, `web/index.html`): on the second frame in the
+/// game, the first one that follows a drawn one. Until then the scene is being
+/// built, the page's thread is busy and the canvas is black. Where the scene
+/// goes to the graphics card a little a frame (`scene_feed`), two frames
+/// after the last of it has.
+#[cfg(target_arch = "wasm32")]
+fn page_ready(mut frames: Local<u32>, mut told: Local<bool>) {
+    if *told || !scene_feed::arrived() {
+        return;
+    }
+    *frames += 1;
+    if *frames != 2 {
+        return;
+    }
+    *told = true;
+    use wasm_bindgen::JsCast;
+    let global = js_sys::global();
+    if let Ok(f) = js_sys::Reflect::get(&global, &"roccaGameDrawn".into()) {
+        if let Ok(f) = f.dyn_into::<js_sys::Function>() {
+            let _ = f.call0(&global);
+        }
+    }
+}
+
 /// The kiosk's schedule.
 fn kiosk_systems(app: &mut App) {
     // Since bevy_egui 0.42 the interface is drawn only inside the egui pass
@@ -372,6 +422,8 @@ fn kiosk_systems(app: &mut App) {
     app.add_systems(Update, kiosk::display::toggle_system);
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(bevy_egui::EguiPrimaryContextPass, kiosk::ui::fps.after(kiosk::ui::draw).run_if(in_state(AppState::Playing)));
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(Update, page_ready.run_if(in_state(AppState::Playing)));
     app.add_systems(Update, near_cover::update.run_if(in_state(AppState::Playing)));
     app.add_systems(Update, kiosk::view::curtain.after(sky::update_sky).run_if(in_state(AppState::Playing)));
     app.add_systems(
@@ -381,6 +433,11 @@ fn kiosk_systems(app: &mut App) {
             (kiosk::step, kiosk::snap::drive, kiosk::view::camera.run_if(map_camera_allowed), kiosk::snap::hold, playtest::observe)
                 .chain()
                 .run_if(in_state(AppState::Playing)),
+            (kiosk::photo::apply_lens, kiosk::photo::capture)
+                .chain()
+                .after(kiosk::snap::hold)
+                .after(quality_live::apply_live)
+                .run_if(in_state(AppState::Playing)),
             kiosk::snap::hide_marks
                 .after(kiosk::pins::update)
                 .after(kiosk::marks::update_teams)
@@ -389,6 +446,7 @@ fn kiosk_systems(app: &mut App) {
             (fire_view::reset, buildings::reset, overlays::reset, units::reset, kiosk::marks::reset)
                 .after(kiosk::step)
                 .run_if(in_state(AppState::Playing)),
+            fire_ahead::update.after(kiosk::step).before(fire_view::update_fire_map).run_if(in_state(AppState::Playing)),
             (
                 fire_view::update_fire_map,
                 fire_view::update_flames,

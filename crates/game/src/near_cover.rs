@@ -51,6 +51,10 @@ pub const BANDS_M: [f32; RINGS] = [50.0, 140.0, 400.0];
 const RINGS: usize = 3;
 /// Real seconds between rewrites of the fire channel of the cover map.
 const FIRE_REFRESH_S: f32 = 0.25;
+/// Simulated seconds after the front's arrival that a cell's tufts stand
+/// scorched before they are burnt stubble (2026-11-04): grass goes in
+/// moments, the model's cell keeps burning for 20 minutes.
+const GRASS_FLAMING_S: f32 = 240.0;
 
 #[derive(Clone, Copy, ShaderType, Default)]
 struct Params {
@@ -76,6 +80,11 @@ pub struct NearCoverExtension {
     #[texture(104)]
     #[sampler(105)]
     road_mask: Handle<Image>,
+    /// The realistic ground's tuft photos (`textures::grass_cards_image`),
+    /// read only with `REAL_GROUND`.
+    #[texture(106)]
+    #[sampler(107)]
+    cards: Handle<Image>,
 }
 
 impl NearCoverExtension {
@@ -102,6 +111,22 @@ impl MaterialExtension for NearCoverExtension {
     }
     fn fragment_shader() -> ShaderRef {
         SHADER_HANDLE.into()
+    }
+    /// The realistic ground (with the scanned plants: `textures::
+    /// ground_detail`) stands photographs of tufts for the blades.
+    fn specialize(
+        _: &bevy::pbr::MaterialExtensionPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _: bevy::pbr::MaterialExtensionKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        if crate::textures::ground_detail().is_some() {
+            descriptor.vertex.shader_defs.push("REAL_GROUND".into());
+            if let Some(fragment) = descriptor.fragment.as_mut() {
+                fragment.shader_defs.push("REAL_GROUND".into());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -217,6 +242,7 @@ pub fn spawn(
     // cells per ring side: `cover_m` is the inner ring's radius at scale 1 for a
     // single lattice; rings are cheaper, so fewer cells each
     let n_tuft = (1.3 * gfx.cover_m / TUFT_CELL_M).ceil() as usize;
+    let cards = images.add(crate::textures::grass_cards_image());
     let make = || NearCoverMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
@@ -237,6 +263,7 @@ pub fn spawn(
             height: height.clone(),
             cover: COVER_MAP,
             road_mask: crate::ground_mask::ROAD_MASK,
+            cards: cards.clone(),
         },
     };
     let ring_materials: Vec<_> = (0..RINGS).map(|_| materials.add(make())).collect();
@@ -337,7 +364,8 @@ pub fn update(
         state.written = Some(key);
         state.since_write_s = 0.0;
         let w = sim.scn.world;
-        let (st, cleared) = (sim.fire.state(), sim.fire.cleared());
+        let (st, cleared, arrival) = (sim.fire.state(), sim.fire.cleared(), sim.fire.arrival_times());
+        let now = sim.time_s() as f32;
         // 0 untouched, 128 burning, 255 burnt, 195 cleared to bare ground: the
         // shaders tell them apart by thresholds.
         {
@@ -348,6 +376,10 @@ pub fn update(
                     let code = match st[i] {
                         _ if cleared[i] => 195,
                         CellFire::Unburnt => 0,
+                        // grass and litter burn in the minutes after the front:
+                        // past them a cell the model keeps alight is stubble
+                        // and ash, not scorched grass standing on the scar
+                        CellFire::Burning if arrival[i] != i32::MIN && now - arrival[i] as f32 > GRASS_FLAMING_S => 255,
                         CellFire::Burning => 128,
                         CellFire::Burnt => 255,
                     };

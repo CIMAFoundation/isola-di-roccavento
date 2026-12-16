@@ -13,12 +13,19 @@ struct TerrainUniform {
     mask_rect: Vec4,
     ground_rect: Vec4,
     /// x: desaturation; y, z: the canopy's fade from shade to crowns, metres
-    /// from the eye.
+    /// from the eye; w: the forest's occlusion, 0 (off) to 1
+    /// (`vegetation::canopy::forest_shade`).
     tactical: Vec4,
-    /// Mean crown colour (linear) of conifers, broadleaves and macchia.
+    /// Mean crown colour (linear) of conifers, broadleaves and macchia; in
+    /// the conifers' w, the terrain samples' posting (m).
     canopy_conifer: Vec4,
     canopy_broadleaf: Vec4,
     canopy_macchia: Vec4,
+    /// x: the drawing clock less the front map's base (s,
+    /// `fire_ahead::FireAhead::base`); y: 1 when the front map is read; z: 1
+    /// when the flames are the volumes' (`fire_volumetric`): the ground
+    /// under them is char and embers, not the fire itself.
+    fire_front: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -44,6 +51,19 @@ pub struct TerrainMaterial {
     #[texture(7)]
     #[sampler(8)]
     pub ground_normal: Handle<Image>,
+    /// The realistic ground's photo layers (2026-11-06,
+    /// `textures::ground_detail_image`), read only with the scanned plants
+    /// (`REAL_GROUND`); a stand-in otherwise. On WebGL2 too since
+    /// 2026-11-13: every texture of a layout takes one of its 16 units
+    /// there, and the terrain's has 11 with this one (5 of the view's, 6
+    /// its own; the fullest, the near grass, 15).
+    #[texture(9, dimension = "2d_array")]
+    #[sampler(10)]
+    pub ground_detail: Handle<Image>,
+    /// The front drawn ahead of the game's (`fire_ahead::FRONT_MAP`), read
+    /// texel by texel.
+    #[texture(11)]
+    front_map: Handle<Image>,
 }
 
 impl TerrainMaterial {
@@ -58,14 +78,36 @@ impl TerrainMaterial {
         grass_map: Handle<Image>,
         ground_colour: Handle<Image>,
         ground_normal: Handle<Image>,
+        ground_detail: Handle<Image>,
     ) -> Self {
         TerrainMaterial {
-            uniform: TerrainUniform { mask_rect, ground_rect, ..Default::default() },
+            uniform: TerrainUniform {
+                mask_rect,
+                ground_rect,
+                fire_front: Vec4::new(0.0, 0.0, f32::from(crate::fire_volumetric::on()), 0.0),
+                ..Default::default()
+            },
             road_mask,
             grass_map,
             ground_colour,
             ground_normal,
+            ground_detail,
+            front_map: crate::fire_ahead::FRONT_MAP,
         }
+    }
+
+    /// The drawing clock against the front map's base (`fire_ahead`).
+    pub fn front_clock(&self) -> f32 {
+        self.uniform.fire_front.x
+    }
+
+    pub fn front_on(&self) -> bool {
+        self.uniform.fire_front.y > 0.5
+    }
+
+    pub fn set_front_clock(&mut self, rel: f32, on: bool) {
+        self.uniform.fire_front.x = rel;
+        self.uniform.fire_front.y = f32::from(on);
     }
 
     /// How far the colours are drawn toward grey, 0..1 (`tactical.rs`).
@@ -87,11 +129,34 @@ impl TerrainMaterial {
         self.uniform.tactical.y = fade[0];
         self.uniform.tactical.z = fade[1];
     }
+
+    /// The forest's occlusion on the ground: `amount` 0 (off) to 1, read from
+    /// the mips of the canopy's cover, `posting` metres a sample.
+    pub fn set_forest_shade(&mut self, amount: f32, posting: f32) {
+        self.uniform.tactical.w = amount;
+        self.uniform.canopy_conifer.w = posting;
+    }
 }
 
 impl Material for TerrainMaterial {
     fn fragment_shader() -> ShaderRef {
         SHADER_HANDLE.into()
+    }
+
+    /// The realistic ground (photo layers under the scanned plants) is a
+    /// shader def, so the painted ground compiles to the shader it always was.
+    fn specialize(
+        _: &bevy::pbr::MaterialPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _: bevy::pbr::MaterialPipelineKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        if crate::textures::ground_detail().is_some() {
+            if let Some(fragment) = descriptor.fragment.as_mut() {
+                fragment.shader_defs.push("REAL_GROUND".into());
+            }
+        }
+        Ok(())
     }
 }
 

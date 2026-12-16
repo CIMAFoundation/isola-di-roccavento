@@ -52,7 +52,8 @@ pub const SKY_RADIUS: f32 = 30_000.0;
 const CLOUD_SPEED_FACTOR: f32 = 5.0;
 
 /// Fraction of the sky the clouds cover: scattered, so the sun still shows.
-const CLOUD_COVERAGE: f32 = 0.5;
+pub(crate) const CLOUD_COVERAGE: f32 = 0.5;
+pub(crate) const HAZE_VISIBILITY_M: f32 = 11_000.0;
 
 /// Local solar time at `T+0`, in hours.
 #[derive(Resource)]
@@ -64,6 +65,11 @@ impl DayClock {
     /// Hour of day `update_sky` should light the scene for.
     pub fn hour(&self, sim_time_s: f32) -> f32 {
         self.start_hour + sim_time_s / 3600.0
+    }
+
+    pub(crate) fn scene_hour(&self, sim_time_s: f32, dawn: &Dawn) -> f32 {
+        let w = dawn.weight();
+        self.hour(sim_time_s) * (1.0 - w) + DAWN_H * w
     }
 }
 
@@ -216,6 +222,12 @@ impl Plugin for SkyPlugin {
 #[derive(Resource, Default)]
 pub struct Dawn(pub f32);
 
+impl Dawn {
+    fn weight(&self) -> f32 {
+        self.0 * self.0 * (3.0 - 2.0 * self.0)
+    }
+}
+
 /// The sunrise's local solar hour: the sun about 11° over the sea, low enough
 /// to be in the opening's level shot; its colours are lifted (below) so it is
 /// golden, not red (user, 2026-10-30).
@@ -235,6 +247,9 @@ pub fn dawn_yaw() -> f32 {
 /// Dawn on the title screen, the game's clock in the game; `ROCCA_START_HOUR`
 /// (a screenshot of another hour) keeps its own.
 fn follow_opening(kiosk: Option<Res<crate::kiosk::Kiosk>>, time: Res<Time>, mut dawn: ResMut<Dawn>) {
+    if kiosk.as_ref().is_some_and(|k| k.photo.is_some()) {
+        return;
+    }
     let want = kiosk.is_some_and(|k| k.phase == crate::kiosk::Phase::Intro && !k.freecam) && std::env::var_os("ROCCA_START_HOUR").is_none();
     let want = if want { 1.0 } else { 0.0 };
     if crate::kiosk::snap::active() {
@@ -514,6 +529,7 @@ pub fn update_sky(
     time: Res<Time>,
     tactical: Option<Res<crate::tactical::Tactical>>,
     mut cloud_offset: Local<Vec2>,
+    kiosk: Option<Res<crate::kiosk::Kiosk>>,
 ) {
     // The layer is carried by the wind the sea reads, and integrated, so a
     // wind shift turns the drift without making the clouds jump. Real time,
@@ -521,14 +537,15 @@ pub fn update_sky(
     let (drift, wind) = crate::sea::wind_drift(&sim);
     *cloud_offset += drift * wind * CLOUD_SPEED_FACTOR * time.delta_secs();
 
-    let w = dawn.0 * dawn.0 * (3.0 - 2.0 * dawn.0);
-    let hour = day.hour(sim.time_s() as f32) * (1.0 - w) + DAWN_H * w;
+    let photo = kiosk.as_ref().and_then(|k| k.photo.as_ref());
+    let photo_hour = photo.and_then(|p| p.hour);
+    let hour = photo_hour.unwrap_or_else(|| day.scene_hour(sim.time_s() as f32, &dawn));
     let (el, az) = solar_position(hour);
     let el_deg = el.to_degrees();
     let dir = sun_direction(el, az);
     // The dawn keeps the low sun's direction (long shadows) but takes the
     // colours and light of a higher one: golden, not red (user, 2026-10-30).
-    let tone_deg = el_deg + DAWN_TONE_LIFT_DEG * w;
+    let tone_deg = el_deg + DAWN_TONE_LIFT_DEG * if photo_hour.is_some() { 0.0 } else { dawn.weight() };
 
     let illuminance = ramp1(tone_deg, &ILLUMINANCE);
     let sun_color = ramp3(tone_deg, &SUN_COLOR);
@@ -588,7 +605,11 @@ pub fn update_sky(
             horizon_color: Vec3::from(horizon).extend(1.0),
             moon_dir: moon_dir.extend(moon_gate),
             moon_color: Vec3::from(moon_color).extend(1.0),
-            cloud: Vec4::new(cloud_offset.x, cloud_offset.y, CLOUD_COVERAGE, time.elapsed_secs_wrapped()),
+            cloud: Vec4::new(
+                cloud_offset.x, cloud_offset.y,
+                photo.map_or(CLOUD_COVERAGE, |p| p.clouds),
+                time.elapsed_secs_wrapped(),
+            ),
             cloud_lit: (Vec3::from(sun_color) * (0.12 + 0.88 * brightness)
                 + Vec3::splat(0.05 * moon_gate))
             .extend(velocity.x),
@@ -614,7 +635,7 @@ pub fn update_sky(
         // Generous visibility: the incident area is 10 km across and the
         // point of the haze is depth cues on the far ridgeline, not a wall.
         fog.falloff = FogFalloff::from_visibility_colors(
-            11_000.0,
+            photo.map_or(HAZE_VISIBILITY_M, |p| p.haze_visibility_m),
             horizon_col,
             Color::srgb(horizon[0] * 0.92, horizon[1] * 0.94, horizon[2] * 0.98),
         );

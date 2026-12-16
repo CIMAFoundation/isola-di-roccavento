@@ -12,7 +12,7 @@
 use bevy::prelude::*;
 use scenario::Pos;
 
-use super::{Kiosk, Phase};
+use super::Kiosk;
 use crate::sim::Sim;
 use bevy_egui::egui::Color32;
 
@@ -135,7 +135,7 @@ pub fn update(
         }
         return;
     }
-    let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let playing = kiosk.shows_marks();
     let eye = cam.translation();
     let feet = feet(&kiosk, &sim, eye, cam.right().into());
     

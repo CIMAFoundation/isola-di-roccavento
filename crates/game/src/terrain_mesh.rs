@@ -210,18 +210,20 @@ fn coast_rock(elev: f32, p: Pos) -> [f32; 3] {
 /// Beach sand: dark and wet at the waterline, pale and dry above it, with
 /// ripples, a little shell, and tufts of dune grass on the high back beach.
 fn coast_sand(elev: f32, p: Pos) -> [f32; 3] {
-    const WET: [f32; 3] = [0.58, 0.52, 0.40];
-    const DRY: [f32; 3] = [0.91, 0.84, 0.66];
-    const GRASS: [f32; 3] = [0.60, 0.63, 0.38];
+    let (wet, dry_c, grass) = match real_palette() {
+        Some(r) => ([r.sand[0] * 0.72, r.sand[1] * 0.70, r.sand[2] * 0.68], [r.sand[0] * 1.08, r.sand[1] * 1.08, r.sand[2] * 1.06], r.grass),
+        None => ([0.58, 0.52, 0.40], [0.91, 0.84, 0.66], [0.60, 0.63, 0.38]),
+    };
     let dry = smooth((elev - 0.7) / 1.6);
-    let mut c = mix3(WET, DRY, dry);
+    let mut c = mix3(wet, dry_c, dry);
     let ripple = (noise(p.x / 3.0, p.y / 8.0, 0x6C) - 0.5) * 0.10 + (noise(p.x / 20.0, p.y / 20.0, 0x6D) - 0.5) * 0.08;
     c = [c[0] + ripple, c[1] + ripple, c[2] + ripple * 0.9];
-    if noise(p.x / 1.7, p.y / 1.7, 0x6E) > 0.92 {
+    // shells: the realistic ground's photo has its own
+    if real_palette().is_none() && noise(p.x / 1.7, p.y / 1.7, 0x6E) > 0.92 {
         c = mix3(c, [0.96, 0.95, 0.90], 0.5);
     }
     let tuft = smooth((noise(p.x / 28.0, p.y / 28.0, 0x6F) - 0.52) / 0.2) * smooth((elev - 1.8) / 1.6);
-    mix3(c, GRASS, tuft * 0.55)
+    mix3(c, grass, tuft * 0.55)
 }
 
 const PAVING: [f32; 3] = [0.84, 0.81, 0.74];
@@ -278,7 +280,7 @@ fn built_tint(cover: &Cover, p: Pos) -> ([f32; 3], f32) {
             CoverClass::Natural => continue,
             // Tracks are drawn as ribbons too; beneath and beside them, bare
             // compacted earth.
-            CoverClass::Track => [0.66, 0.58, 0.44],
+            CoverClass::Track => real_palette().map_or([0.66, 0.58, 0.44], |r| r.track),
             // Farmland is a mesh of parcels over the ground (`fields.rs`).
             CoverClass::Irrigated => continue,
             CoverClass::Water => [0.20, 0.36, 0.44],
@@ -296,6 +298,77 @@ fn built_tint(cover: &Cover, p: Pos) -> ([f32; 3], f32) {
     ([sum[0] / n, sum[1] / n, sum[2] / n], n / 4.0)
 }
 
+/// The realistic ground's macro colours (2026-11-06, with the scanned
+/// plants: `textures::ground_detail`), sRGB like the rest of this file: the
+/// mean colours of the photos the terrain shader lays over them, a little
+/// graded, so the ground seen from afar is the ground seen from near.
+struct RealPalette {
+    grass: [f32; 3],
+    grass_pale: [f32; 3],
+    lawn: [f32; 3],
+    leaves: [f32; 3],
+    soil: [f32; 3],
+    needles: [f32; 3],
+    track: [f32; 3],
+    sand: [f32; 3],
+    rock: [f32; 3],
+}
+
+fn real_palette() -> Option<&'static RealPalette> {
+    static PALETTE: std::sync::OnceLock<Option<RealPalette>> = std::sync::OnceLock::new();
+    PALETTE
+        .get_or_init(|| {
+            let d = crate::textures::ground_detail()?;
+            let layer = |name: &str, grade: [f32; 3]| {
+                let k = crate::textures::GROUND_LAYERS.iter().position(|l| *l == name).unwrap_or(0);
+                let m = d.means[k];
+                [0, 1, 2].map(|c| linear_to_srgb(m[c] * grade[c]))
+            };
+            Some(RealPalette {
+                grass: layer("grass", GRADE_GRASS),
+                grass_pale: layer("grass", [GRADE_GRASS[0] * 1.12, GRADE_GRASS[1] * 1.12, GRADE_GRASS[2] * 1.08]),
+                lawn: layer("grass", GRADE_LAWN),
+                leaves: layer("leaves", GRADE_LEAVES),
+                soil: layer("soil", GRADE_SOIL),
+                needles: layer("needles", GRADE_NEEDLES),
+                track: layer("track", [1.0; 3]),
+                sand: layer("sand", GRADE_SAND),
+                rock: layer("rock", [0.8; 3]),
+            })
+        })
+        .as_ref()
+}
+
+/// The photos' means, graded (linear factors): the photos were taken under
+/// other skies; these bring them to a dry Ligurian summer and apart enough to
+/// tell grass, macchia, woods and rock at a glance.
+const GRADE_GRASS: [f32; 3] = [0.8, 0.76, 0.45];
+/// Class 1, short grass (round the houses, but also on open hillsides):
+/// the dry grass, a little greener, not a watered lawn.
+const GRADE_LAWN: [f32; 3] = [0.74, 0.78, 0.46];
+/// The photos are of warmer, redder ground than the grey-brown karst soil.
+const GRADE_LEAVES: [f32; 3] = [0.77, 1.09, 1.3];
+const GRADE_SOIL: [f32; 3] = [0.75, 0.98, 1.43];
+const GRADE_NEEDLES: [f32; 3] = [0.8, 0.93, 1.15];
+/// The photo is of a wet grey beach; ours is dry and pale.
+const GRADE_SAND: [f32; 3] = [1.9, 2.1, 2.35];
+
+fn linear_to_srgb(v: f32) -> f32 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+/// What lies on the open ground at fire cell `c`, in the canopy's code
+/// (0 conifer needles, 0.5 broadleaf litter, 1 macchia soil), for the
+/// realistic ground's shader where no crown is painted.
+fn ground_kind(scn: &Scenario, p: Pos) -> f32 {
+    match scn.fuel_at(scn.world.cell_of(p)) {
+        4..=6 => 0.5,
+        10..=12 => 0.0,
+        _ => 1.0,
+    }
+}
+
 /// Land-cover tint at `p`, bilinear between fire-cell centres so the 20 m raster
 /// reads as soft pastel meadows rather than pixels.
 fn cover_tint(scn: &Scenario, p: Pos) -> [f32; 3] {
@@ -309,6 +382,18 @@ fn cover_tint(scn: &Scenario, p: Pos) -> [f32; 3] {
             row: (y0 + dy).clamp(0.0, (w.fire_rows - 1) as f32) as usize,
             col: (x0 + dx).clamp(0.0, (w.fire_cols - 1) as f32) as usize,
         };
+        if let Some(real) = real_palette() {
+            return match scn.fuel_at(c) {
+                1 => real.lawn,
+                2 => real.grass,
+                3 => real.grass_pale,
+                4..=6 => real.leaves,
+                7..=9 => real.soil,
+                10..=12 => real.needles,
+                _ if scn.cover.is_some() => mix3(real.grass, real.lawn, built_nearby(scn, c)),
+                _ => PAVING,
+            };
+        }
         match scn.fuel_at(c) {
             // Gardens and lawns round the houses: the green that makes a
             // town read as a town (class 1 is only ever painted there).
@@ -377,8 +462,10 @@ fn ground_color(scn: &Scenario, sea: &crate::ground_mask::SeaGrid, elev: f32, sl
     }
     let soil = cover;
     let duff = [cover[0] * 0.92, cover[1] * 0.95, cover[2] * 0.92];
-    let rock = [0.46, 0.45, 0.42];
-    let sand = [0.60, 0.56, 0.46];
+    let (rock, sand) = match real_palette() {
+        Some(r) => (r.rock, r.sand),
+        None => ([0.46, 0.45, 0.42], [0.60, 0.56, 0.46]),
+    };
 
     // Flatter ground holds more litter and is darker; ridges wash out.
     let soil = {
@@ -407,9 +494,18 @@ fn ground_color(scn: &Scenario, sea: &crate::ground_mask::SeaGrid, elev: f32, sl
     // Rocky scrub along the cliff edge, then bare banded limestone where it
     // is steep; sand where it is low and flat.
     let strip = 1.0 - smooth((shore - 40.0) / 70.0);
-    c = mix3(c, [0.62 * mottle, 0.58 * mottle, 0.46 * mottle], strip * smooth((elev - 5.0) / 4.0));
+    let scrub = match real_palette() {
+        Some(r) => mix3(r.soil, r.rock, 0.5),
+        None => [0.62, 0.58, 0.46],
+    };
+    c = mix3(c, [scrub[0] * mottle, scrub[1] * mottle, scrub[2] * mottle], strip * smooth((elev - 5.0) / 4.0));
     let cliff = smooth((0.95 - slope_cos) / 0.14) * (1.0 - smooth((shore - 90.0) / 280.0));
-    c = mix3(c, coast_rock(elev, p), cliff);
+    let mut cliff_rgb = coast_rock(elev, p);
+    if real_palette().is_some() {
+        // the realistic ground's limestone: the photo's grey, not plaster
+        cliff_rgb = cliff_rgb.map(|v| v * 0.72);
+    }
+    c = mix3(c, cliff_rgb, cliff);
     let flat = smooth((slope_cos - 0.88) / 0.08);
     let low = 1.0 - smooth((elev - 5.0) / 5.0);
     let sand_w = flat * low * (1.0 - smooth((shore - 90.0) / 80.0));
@@ -480,6 +576,35 @@ fn ground_texture(w: usize, h: usize, data: Vec<u8>, format: TextureFormat) -> I
         min_filter: ImageFilterMode::Linear,
         ..default()
     });
+    image
+}
+
+/// An RGBA8 ground texture with its mip chain, box-filtered (only the alpha,
+/// the canopy's cover, is read from the mips: no sRGB care needed).
+fn with_mips(mut image: Image, w: usize, h: usize) -> Image {
+    let mut data = image.data.take().unwrap_or_default();
+    let (mut lw, mut lh, mut levels, mut offset) = (w, h, 1, 0);
+    while lw > 1 || lh > 1 {
+        let (nw, nh) = ((lw / 2).max(1), (lh / 2).max(1));
+        data.reserve(nw * nh * 4);
+        for y in 0..nh {
+            for x in 0..nw {
+                for c in 0..4 {
+                    let at = |xx: usize, yy: usize| data[offset + (yy.min(lh - 1) * lw + xx.min(lw - 1)) * 4 + c] as u32;
+                    let s = at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1);
+                    data.push(((s + 2) / 4) as u8);
+                }
+            }
+        }
+        offset += lw * lh * 4;
+        (lw, lh) = (nw, nh);
+        levels += 1;
+    }
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = levels;
+    if let ImageSampler::Descriptor(d) = &mut image.sampler {
+        d.mipmap_filter = ImageFilterMode::Linear;
+    }
     image
 }
 
@@ -757,6 +882,110 @@ struct Grid {
     normal: Vec<[f32; 3]>,
 }
 
+/// The ground's textures and which chunks lie under the sea: all that depends
+/// only on the island (and on the realistic palette, `real_palette`).
+fn compute_ground(scn: &Scenario, shore: &ShoreField, grid: &Grid, stride: usize) -> crate::terrain_bake::GroundTexels {
+    let t = &scn.terrain;
+    let (cols, rows, posting) = (grid.cols, grid.elev.len() / grid.cols, grid.posting);
+    let (mask, sea) = crate::ground_mask::texels(scn, stride);
+    // Per sample: the ground colour and the normal go to textures, so the look
+    // does not depend on the mesh density.
+    let mut colour_px: Vec<u8> = Vec::with_capacity(cols * rows * 4);
+    let mut normal_px: Vec<u8> = Vec::with_capacity(cols * rows * 8);
+    for (i, (&elev, n)) in grid.elev.iter().zip(&grid.normal).enumerate() {
+        let p = Pos { x: (i % cols) as f32 * posting, y: t.height_m - (i / cols) as f32 * posting };
+        let col = ground_color(scn, &sea, elev, n[1], p, shore.at(p));
+        colour_px.extend(col.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8));
+        colour_px.push(255);
+    }
+    // The canopy (`vegetation::canopy`): its cover in the colour's alpha, its
+    // kind and brightness beside the normal's x and z (y is rebuilt, it is
+    // always up), so the terrain needs no texture more (WebGL2 counts them).
+    let started = bevy::platform::time::Instant::now();
+    let mut canopy = crate::vegetation::canopy::canopy(scn, cols, rows, posting);
+    // `ROCCA_CANOPY=0`: the bare ground, for comparisons
+    if std::env::var("ROCCA_CANOPY").is_ok_and(|v| v == "0") {
+        canopy.cover.fill(0.0);
+    }
+    info!("terrain: canopy in {:.2} s", started.elapsed().as_secs_f32());
+    // The realistic ground (`textures::ground_detail`): where no crown is
+    // painted, the canopy's kind says what lies on the ground instead
+    // (needles, leaves or the macchia's soil), for the photo layers.
+    if real_palette().is_some() {
+        for (i, k) in canopy.kind.iter_mut().enumerate() {
+            if canopy.cover[i] <= 0.0 {
+                let p = Pos { x: (i % cols) as f32 * posting, y: t.height_m - (i / cols) as f32 * posting };
+                *k = ground_kind(scn, p);
+            }
+        }
+    }
+    for (i, n) in grid.normal.iter().enumerate() {
+        colour_px[i * 4 + 3] = (canopy.cover[i].clamp(0.0, 1.0) * 255.0).round() as u8;
+        for v in [n[0], n[2], canopy.kind[i], canopy.light[i]] {
+            normal_px.extend_from_slice(&f16_bits(v).to_le_bytes());
+        }
+    }
+    let (chunks_x, chunks_y) = ((cols - 1).div_ceil(CHUNK), (rows - 1).div_ceil(CHUNK));
+    let mut under = vec![false; chunks_x * chunks_y];
+    for cy in 0..chunks_y {
+        for cx in 0..chunks_x {
+            let (c0, r0) = (cx * CHUNK, cy * CHUNK);
+            let (ncx, ncy) = (CHUNK.min(cols - 1 - c0), CHUNK.min(rows - 1 - r0));
+            under[cy * chunks_x + cx] = (r0..=r0 + ncy).all(|r| (c0..=c0 + ncx).all(|c| grid.elev[r * cols + c] < SUBMERGED_M));
+        }
+    }
+    crate::terrain_bake::GroundTexels { cols, mask, colour: colour_px, normal: normal_px, colours: canopy.colours, under }
+}
+
+/// The mesh levels at this stride: the browser's coarsest grid has only one.
+fn levels_for(stride: usize) -> &'static [usize] {
+    if stride >= 4 { &LEVELS[..1] } else { &LEVELS }
+}
+
+/// Every chunk's adaptive meshes at every level of this stride.
+fn all_tin_meshes(scn: &Scenario, shore: &ShoreField, grid: &Grid, stride: usize) -> crate::terrain_bake::Chunks {
+    let (cols, rows) = (grid.cols, grid.elev.len() / grid.cols);
+    let chunks = ((cols - 1).div_ceil(CHUNK), (rows - 1).div_ceil(CHUNK));
+    tin_geometry(scn, shore, grid, rows, chunks, levels_for(stride), stride, (TIN_TOL_COARSE_M, KERB_STEP_COARSE_M, TIN_CANDIDATES_COARSE))
+}
+
+/// Height and normal of every sample of the base grid, shaped at the coast.
+fn shaped_grid(scn: &Scenario, shore: &ShoreField, stride: usize) -> Grid {
+    let t = &scn.terrain;
+    let (cols, rows, posting) = ((t.cols - 1) / stride + 1, (t.rows - 1) / stride + 1, t.posting * stride as f32);
+    let mut grid = Grid { cols, posting, elev: Vec::with_capacity(cols * rows), normal: Vec::with_capacity(cols * rows) };
+    for r in 0..rows {
+        for c in 0..cols {
+            // row 0 is the north edge; world +y is north
+            let p = Pos { x: c as f32 * posting, y: t.height_m - r as f32 * posting };
+            let raw = t.elev[(r * stride).min(t.rows - 1) * t.cols + (c * stride).min(t.cols - 1)];
+            let elev = cliff_elev(scn, shore, p, raw);
+            // Deliberately the plain heightfield normal, not a
+            // noise-perturbed one: a jittered normal feeds
+            // straight into the directional light's shadow-map bias,
+            // and at a jitter scale finer than the shadow map texel
+            // it produces exactly the blotchy close-range
+            // self-shadowing this comment is here to stop someone
+            // reintroducing (it shipped once, briefly).
+            let n = if shore.at(p) > COAST_REACH_M {
+                t.normal_at(p)
+            } else {
+                // the same formula as `normal_at`, over the shaped ground
+                let d = posting;
+                let h = |q: Pos| cliff_elev(scn, shore, q, t.height_at(q));
+                let (hl, hr) = (h(Pos { x: p.x - d, ..p }), h(Pos { x: p.x + d, ..p }));
+                let (hd, hu) = (h(Pos { y: p.y - d, ..p }), h(Pos { y: p.y + d, ..p }));
+                let (nx, ny, nz) = (hl - hr, 2.0 * d, hd - hu);
+                let len = (nx * nx + ny * ny + nz * nz).sqrt();
+                [nx / len, ny / len, nz / len]
+            };
+            grid.elev.push(elev);
+            grid.normal.push([n[0], n[1], -n[2]]);
+        }
+    }
+    grid
+}
+
 pub fn build(
     scn: &Scenario,
     commands: &mut Commands,
@@ -773,75 +1002,36 @@ pub fn build(
     // stride (`LOD1_M`, `LOD2_M`) and read the same textures.
     let stride = gfx.terrain_stride.max(1);
     let t = &scn.terrain;
-    let mut mask = crate::ground_mask::build(scn, gfx);
-    // beyond this distance from the eye there are no real blades: the terrain
-    // shader adds a grain there so the meadow keeps its contrast (0 = no blades)
-    mask.rect.w = if gfx.cover_m > 0.0 { crate::near_cover::BANDS_M[crate::near_cover::BANDS_M.len() - 1] } else { 0.0 };
     let _ = images.insert(&crate::ground_mask::GRASS_MAP, crate::ground_mask::grass_map(scn));
+    let _ = images.insert(&crate::fire_ahead::FRONT_MAP, crate::fire_ahead::front_image(scn.world.fire_cols, scn.world.fire_rows));
 
     // the base grid: every `stride`-th sample
     let (cols, rows, posting) = ((t.cols - 1) / stride + 1, (t.rows - 1) / stride + 1, t.posting * stride as f32);
-    let shore = ShoreField::new(scn);
-    let sea = mask.sea;
-
-    // Per sample: shaped height, normal and ground colour. The colour and the
-    // normal go to textures, so the look does not depend on the mesh density.
-    let mut grid = Grid { cols, posting, elev: Vec::with_capacity(cols * rows), normal: Vec::with_capacity(cols * rows) };
-    let mut colour_px: Vec<u8> = Vec::with_capacity(cols * rows * 4);
-    let mut normal_px: Vec<u8> = Vec::with_capacity(cols * rows * 8);
-    for r in 0..rows {
-        for c in 0..cols {
-            let gx = c as f32 * posting;
-            // row 0 is the north edge; world +y is north
-            let gy = t.height_m - r as f32 * posting;
-            let p = Pos { x: gx, y: gy };
-            let raw = t.elev[(r * stride).min(t.rows - 1) * t.cols + (c * stride).min(t.cols - 1)];
-            let shore_d = shore.at(p);
-            let elev = cliff_elev(scn, &shore, p, raw);
-            // Deliberately the plain heightfield normal, not a
-            // noise-perturbed one: a jittered normal feeds
-            // straight into the directional light's shadow-map bias,
-            // and at a jitter scale finer than the shadow map texel
-            // it produces exactly the blotchy close-range
-            // self-shadowing this comment is here to stop someone
-            // reintroducing (it shipped once, briefly).
-            let n = if shore_d > COAST_REACH_M {
-                t.normal_at(p)
-            } else {
-                // the same formula as `normal_at`, over the shaped ground
-                let d = posting;
-                let h = |q: Pos| cliff_elev(scn, &shore, q, t.height_at(q));
-                let (hl, hr) = (h(Pos { x: p.x - d, ..p }), h(Pos { x: p.x + d, ..p }));
-                let (hd, hu) = (h(Pos { y: p.y - d, ..p }), h(Pos { y: p.y + d, ..p }));
-                let (nx, ny, nz) = (hl - hr, 2.0 * d, hd - hu);
-                let len = (nx * nx + ny * ny + nz * nz).sqrt();
-                [nx / len, ny / len, nz / len]
-            };
-            let n = [n[0], n[1], -n[2]];
-            grid.elev.push(elev);
-            grid.normal.push(n);
-            let col = ground_color(scn, &sea, elev, n[1], p, shore_d);
-            colour_px.extend(col.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8));
-            colour_px.push(255);
-        }
-    }
-    // The canopy (`vegetation::canopy`): its cover in the colour's alpha, its
-    // kind and brightness beside the normal's x and z (y is rebuilt, it is
-    // always up), so the terrain needs no texture more (WebGL2 counts them).
-    let started = bevy::platform::time::Instant::now();
-    let mut canopy = crate::vegetation::canopy::canopy(scn, cols, rows, posting);
-    // `ROCCA_CANOPY=0`: the bare ground, for comparisons
-    if std::env::var("ROCCA_CANOPY").is_ok_and(|v| v == "0") {
-        canopy.cover.fill(0.0);
-    }
-    info!("terrain: canopy in {:.2} s", started.elapsed().as_secs_f32());
-    for (i, n) in grid.normal.iter().enumerate() {
-        colour_px[i * 4 + 3] = (canopy.cover[i].clamp(0.0, 1.0) * 255.0).round() as u8;
-        for v in [n[0], n[2], canopy.kind[i], canopy.light[i]] {
-            normal_px.extend_from_slice(&f16_bits(v).to_le_bytes());
-        }
-    }
-    let colour_tex = images.add(ground_texture(cols, rows, colour_px, TextureFormat::Rgba8UnormSrgb));
+    // What depends only on the island is read from the bake, where there is
+    // one (`terrain_bake`, the browser); otherwise computed, from the shaped grid.
+    let baked_ground = crate::terrain_bake::read_ground(stride, real_palette().is_some(), (cols, rows));
+    let baked_tin = if tin_enabled() { crate::terrain_bake::read(stride, posting) } else { None };
+    let shaped = (baked_ground.is_none() || baked_tin.is_none()).then(|| {
+        let shore = ShoreField::new(scn);
+        let grid = shaped_grid(scn, &shore, stride);
+        (shore, grid)
+    });
+    let crate::terrain_bake::GroundTexels { mask, colour: colour_px, normal: normal_px, colours, under, .. } =
+        baked_ground.unwrap_or_else(|| {
+            let (shore, grid) = shaped.as_ref().expect("computed when nothing is baked");
+            compute_ground(scn, shore, grid, stride)
+        });
+    let (mask_image, mut mask_rect) = crate::ground_mask::image(scn, mask);
+    // beyond this distance from the eye there are no real blades: the terrain
+    // shader adds a grain there so the meadow keeps its contrast (0 = no blades)
+    mask_rect.w = if gfx.cover_m > 0.0 { crate::near_cover::BANDS_M[crate::near_cover::BANDS_M.len() - 1] } else { 0.0 };
+    let colour_tex = images.add(if crate::vegetation::canopy::forest_shade() {
+        // with its mips: the canopy's cover averaged over 2^k samples, read by
+        // the terrain shader as the forest's occlusion (`forest_shade`)
+        with_mips(ground_texture(cols, rows, colour_px, TextureFormat::Rgba8UnormSrgb), cols, rows)
+    } else {
+        ground_texture(cols, rows, colour_px, TextureFormat::Rgba8UnormSrgb)
+    });
     let normal_tex = images.add(ground_texture(cols, rows, normal_px, TextureFormat::Rgba16Float));
     // world metres to texel-centre uv (`terrain_uv` in the shader)
     let tex_rect = Vec4::new(
@@ -851,19 +1041,22 @@ pub fn build(
         t.height_m / (posting * rows as f32) + 0.5 / rows as f32,
     );
 
-    let _ = images.insert(&crate::ground_mask::ROAD_MASK, mask.image);
+    let _ = images.insert(&crate::ground_mask::ROAD_MASK, mask_image);
+    crate::fields::insert_soil(images);
     let mut terrain_material = TerrainMaterial::new(
-        mask.rect,
+        mask_rect,
         tex_rect,
         crate::ground_mask::ROAD_MASK,
         crate::ground_mask::GRASS_MAP,
         colour_tex,
         normal_tex,
+        images.add(crate::textures::ground_detail_image()),
     );
-    terrain_material.set_canopy(canopy.colours, canopy_fade(gfx));
+    terrain_material.set_canopy(colours, canopy_fade(gfx));
+    terrain_material.set_forest_shade(if crate::vegetation::canopy::forest_shade() { 1.0 } else { 0.0 }, posting);
     let material = materials.add(terrain_material);
 
-    let levels: &[usize] = if stride >= 4 { &LEVELS[..1] } else { &LEVELS };
+    let levels = levels_for(stride);
     // distances at which each level hands over to the next
     let cuts = [LOD1_M, LOD2_M];
     let (chunks_x, chunks_y) = ((cols - 1).div_ceil(CHUNK), (rows - 1).div_ceil(CHUNK));
@@ -873,7 +1066,10 @@ pub fn build(
     let tin = tin_enabled();
     let started = bevy::platform::time::Instant::now();
     let mut tin_meshes = if tin {
-        tin_geometry(scn, &shore, &grid, rows, (chunks_x, chunks_y), levels, stride, (TIN_TOL_COARSE_M, KERB_STEP_COARSE_M, TIN_CANDIDATES_COARSE))
+        baked_tin.unwrap_or_else(|| {
+            let (shore, grid) = shaped.as_ref().expect("computed when nothing is baked");
+            all_tin_meshes(scn, shore, grid, stride)
+        })
     } else {
         Default::default()
     };
@@ -893,14 +1089,15 @@ pub fn build(
             // its visibility range measures from
             let origin = [(c0 as f32 + ncx as f32 * 0.5) * posting, (r0 as f32 + ncy as f32 * 0.5) * posting - t.height_m];
             let centre = Vec3::new(origin[0], 0.0, origin[1]);
-            let under = (r0..=r0 + ncy).all(|r| (c0..=c0 + ncx).all(|c| grid.elev[r * cols + c] < SUBMERGED_M));
+            let under = under[cy * chunks_x + cx];
             submerged += usize::from(under);
             // a hidden chunk keeps only the finest level
             let used = if under { &levels[..1] } else { levels };
             for (k, &f) in used.iter().enumerate() {
-                let mesh = match tin_meshes.remove(&(cx, cy, k)) {
-                    Some(g) => geometry_mesh(g),
-                    None => level_mesh(&grid, (c0, r0), (ncx, ncy), f, origin, t.height_m),
+                let mesh = match (tin_meshes.remove(&(cx, cy, k)), &shaped) {
+                    (Some(g), _) => geometry_mesh(g),
+                    (None, Some((_, grid))) => level_mesh(grid, (c0, r0), (ncx, ncy), f, origin, t.height_m),
+                    (None, None) => continue,
                 };
                 tris[k] += mesh.indices().map_or(0, |i| i.len() / 3);
                 let mesh = meshes.add(mesh);
@@ -960,6 +1157,126 @@ pub fn cell_ground(scn: &Scenario, c: Cell) -> (Pos, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The strides the browser's builds use (`quality`: WebGPU 1, WebGL2 2 on
+    /// a computer and 4 on a phone), each with its fresh meshes.
+    fn web_terrain() -> Vec<(usize, f32, crate::terrain_bake::Chunks)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let Ok(scn) = Scenario::load(&dir) else { return Vec::new() };
+        let shore = ShoreField::new(&scn);
+        [1, 2, 4].map(|stride| {
+            let grid = shaped_grid(&scn, &shore, stride);
+            (stride, grid.posting, all_tin_meshes(&scn, &shore, &grid, stride))
+        }).into()
+    }
+
+    fn baked_path(stride: usize) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../assets/terrain/tin_s{stride}.bin"))
+    }
+
+    /// The ground bakes this run can make: the realistic palette
+    /// (`KIOSK_SCANS=1`) at every stride (1 the WebGPU build's; 2 and 4
+    /// since 2026-11-13, for the realistic style on WebGL2: a phone that
+    /// took the ground at every sample asked 110 MB of textures for it),
+    /// the plain one at the WebGL2 builds' strides.
+    fn web_ground() -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let Ok(scn) = Scenario::load(&dir) else { return Vec::new() };
+        let shore = ShoreField::new(&scn);
+        let real = real_palette().is_some();
+        let strides: &[usize] = if real { &[1, 2, 4] } else { &[2, 4] };
+        strides.iter().map(|&stride| {
+            let grid = shaped_grid(&scn, &shore, stride);
+            let name = crate::terrain_bake::ground_file(stride, real);
+            (std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(name), crate::terrain_bake::encode_ground(&compute_ground(&scn, &shore, &grid, stride)))
+        }).collect()
+    }
+
+    fn graded() -> Option<Vec<u8>> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        Some(Scenario::load(&dir).ok()?.terrain.graded_bytes())
+    }
+
+    /// Writes the bakes of `assets/terrain/`: run it, with and without
+    /// `KIOSK_SCANS=1`, when the ground, the roads or the meshing change
+    /// (`baked_terrain_is_current` says when).
+    #[test]
+    #[ignore]
+    fn bake_web_terrain() {
+        for (stride, posting, chunks) in web_terrain() {
+            let path = baked_path(stride);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let bytes = crate::terrain_bake::encode(&chunks, posting);
+            eprintln!("tin_s{stride}.bin: {} chunks, {:.1} MB", chunks.len(), bytes.len() as f32 / 1e6);
+            std::fs::write(path, bytes).unwrap();
+        }
+        for (path, bytes) in web_ground() {
+            eprintln!("{}: {:.1} MB", path.display(), bytes.len() as f32 / 1e6);
+            std::fs::write(path, bytes).unwrap();
+        }
+        if let Some(bytes) = graded() {
+            eprintln!("graded.bin: {:.1} MB", bytes.len() as f32 / 1e6);
+            std::fs::write(baked_path(0).with_file_name("graded.bin"), bytes).unwrap();
+        }
+    }
+
+    #[test]
+    fn baked_terrain_is_current() {
+        let stale = "is out of date: cargo test --release -p game bake_web_terrain -- --ignored, with and without KIOSK_SCANS=1";
+        for (stride, posting, chunks) in web_terrain() {
+            let fresh = crate::terrain_bake::encode(&chunks, posting);
+            let file = std::fs::read(baked_path(stride)).expect("assets/terrain: bake it");
+            assert!(file == fresh, "assets/terrain/tin_s{stride}.bin {stale}");
+        }
+        for (path, fresh) in web_ground() {
+            assert!(std::fs::read(&path).expect("assets/terrain: bake it") == fresh, "{} {stale}", path.display());
+        }
+        if let Some(fresh) = graded() {
+            assert!(std::fs::read(baked_path(0).with_file_name("graded.bin")).expect("assets/terrain: bake it") == fresh, "graded.bin {stale}");
+        }
+    }
+
+    #[test]
+    fn a_baked_ground_decodes_to_the_same_texels() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let Ok(scn) = Scenario::load(&dir) else { return };
+        let shore = ShoreField::new(&scn);
+        let grid = shaped_grid(&scn, &shore, 4);
+        let g = compute_ground(&scn, &shore, &grid, 4);
+        let back = crate::terrain_bake::decode_ground(&crate::terrain_bake::encode_ground(&g), (grid.cols, grid.elev.len() / grid.cols)).unwrap();
+        assert!(back.mask.data == g.mask.data && (back.mask.nx, back.mask.ny) == (g.mask.nx, g.mask.ny));
+        assert!(back.colour == g.colour && back.normal == g.normal && back.under == g.under);
+        assert_eq!(back.colours, g.colours);
+    }
+
+    /// What is decoded is the same surface: every triangle, its winding
+    /// included, on the same quantised vertices.
+    #[test]
+    fn a_baked_terrain_decodes_to_the_same_triangles() {
+        use crate::terrain_bake::{decode, encode, height_range, quantised};
+        for (_, posting, chunks) in web_terrain().into_iter().filter(|w| w.0 == 4) {
+            let (y0, dy) = height_range(&chunks);
+            let unit = posting / 256.0;
+            let back = decode(&encode(&chunks, posting), posting).unwrap();
+            assert_eq!(back.len(), chunks.len());
+            let triangles = |g: &crate::terrain_tin::ChunkGeometry| {
+                let mut t: Vec<[[i32; 3]; 3]> = g.indices.chunks_exact(3).map(|i| {
+                    let mut v = [i[0], i[1], i[2]].map(|k| quantised(g.positions[k as usize], unit, y0, dy));
+                    let first = (0..3).min_by_key(|&a| v[a]).unwrap();
+                    v.rotate_left(first);
+                    v
+                }).collect();
+                t.sort();
+                t
+            };
+            for (key, g) in &chunks {
+                assert!(triangles(g) == triangles(&back[key]), "chunk {key:?}");
+                for n in &back[key].normals {
+                    assert!((n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - 1.0).abs() < 1e-3);
+                }
+            }
+        }
+    }
 
     /// How far the browser's terrain (base stride 4) sits from `height_at`,
     /// where plants, engines and houses stand: the old 20 m grid against the

@@ -63,3 +63,11 @@ getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 [[bin]]
 name = "game"
 path = "src/main.rs"
+
+[dev-dependencies]
+# validates plain WGSL shaders in tests (`fire_fluid`); the version wgpu uses
+# and writes them as GLSL ES 3.00, WebGL2's (`fire_volumetric::tests`)
+naga = { version = "30.0.1", features = ["wgsl-in", "glsl-out"] }
+# runs the fluid's compute shaders without a window (`fire_fluid::tests`)
+wgpu = "30.0.1"
+half = "2.7.1"

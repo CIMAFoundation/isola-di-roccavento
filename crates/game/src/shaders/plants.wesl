@@ -28,15 +28,16 @@ import bevy_pbr::render::mesh_view_types;
 @if(PLANT_SHADOWS) import game::shaders::scene_light::{view_depth, shadow_reach};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 import bevy_pbr::render::{pbr_functions, pbr_types};
-import game::shaders::noise::{hash21, value_noise};
+import game::shaders::noise::value_noise;
 import game::shaders::scenery::tactical_grey;
-import game::shaders::plant_common::{plants, atlas, atlas_sampler, PlantVertex, place, GONE, ALPHA_CUT, CROWN_SHARE, kind_leaf, kind_remains, kind_debris};
+import game::shaders::plant_common::{plants, atlas, atlas_sampler, PlantVertex, face_view, view_side, sample_views, place, card_hidden, GONE, ALPHA_CUT, CROWN_SHARE, kind_leaf, kind_remains, kind_debris, burn_front, hole_at, burn_gone};
 
 // Normal and uv at the centroid: with MSAA a pixel only partly covered by a
 // thin leaf card is shaded at its centre, outside the triangle, and the
 // extrapolated normal (longer than 1: a sheen of 2^28) and uv (another
 // atlas tile) made single white pixels (2026-11-01).
 struct PlantOut {
+    @location(6) @interpolate(flat) frames: vec3<f32>,
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
     @location(1) @interpolate(perspective, centroid) normal: vec3<f32>,
@@ -58,11 +59,20 @@ const CANOPY_REPEAT: f32 = 6.0;
 @vertex
 fn vertex(v: PlantVertex) -> PlantOut {
     var out: PlantOut;
-    let p = place(v);
-    out.clip = select(position_world_to_clip(p.world), GONE, p.gone);
+    let toward = normalize(view.world_position - v.foot_yaw.xyz - vec3<f32>(0.0, 0.5 * v.size.y, 0.0));
+    let q = face_view(v, toward);
+    let p = place(q.vertex);
+
+
+    out.clip = select(position_world_to_clip(p.world), GONE, p.gone || card_hidden(v, toward));
     out.world = p.world;
     out.normal = p.normal;
-    out.uv = v.uv;
+    if q.frames.z > 0.0 {
+        let az = q.frames.x * 0.78539816 + v.foot_yaw.w;
+        out.normal = vec3<f32>(cos(az), sin(az), v.position.z * v.size.y);
+    }
+    out.uv = q.uv;
+    out.frames = q.frames;
     let kind = v.normal.w;
     // colour and tint both travel halved
     var albedo = v.color.rgb * 2.0;
@@ -74,7 +84,12 @@ fn vertex(v: PlantVertex) -> PlantOut {
     }
     // no two plants of a stand quite the same tone
     out.albedo = albedo * (0.9 + 0.2 * v.seed.z);
-    out.info = vec4<f32>(kind, p.burn, v.color.a, p.climb);
+    // the stand around it (`canopy::StandDensity`, 0 when off): deep in a
+    // closed wood the neighbours hide the sky from the lower crown and the
+    // trunk; the top still sees most of it (2026-11-04)
+    let stand = v.seed.w;
+    let sky = mix(1.0 - 0.55 * stand, 1.0 - 0.12 * stand, smoothstep(0.1, 0.95, clamp(q.vertex.position.y, 0.0, 1.0)));
+    out.info = vec4<f32>(kind, p.burn, v.color.a * sky, p.climb);
     @if(PLANT_CANOPY) {
         // on the plant at rest, so the leaves stay put as the crown sways;
         // no two plants of a variety alike
@@ -112,17 +127,6 @@ struct Burnt {
     gone: f32,
 }
 
-// How far the front has got at a point: below 0 not yet, above 0.3 the
-// leaves there are mostly gone. Where the fire takes hold first is a
-// property of the place, so patches of one crown light up at different
-// moments and the front crawls. The skeleton uses the same field to show up
-// where the leaves go.
-fn burn_front(p: vec3<f32>, prog: f32) -> f32 {
-    let n = 0.45 * value_noise(p.xz * 0.8 + vec2<f32>(p.y * 0.5, 3.0))
-          + 0.55 * value_noise(p.xz * 2.7 + vec2<f32>(-p.y * 1.9, 7.0));
-    return prog * 1.6 - n * 0.9;
-}
-
 // `prog`: 0 when the climb reaches the point, 1 when its leaves are gone;
 // `after`: 0 then, 1 when the plant turns to charcoal.
 //
@@ -143,7 +147,7 @@ fn burn_plant(base: vec3<f32>, p: vec3<f32>, prog: f32, after: f32, t: f32) -> B
     // behind the flames: char with red veins, dimming
     let smoulder = smoothstep(0.06, 0.14, l) * (1.0 - smoothstep(0.22, 0.45, l));
     let charred = smoothstep(0.02, 0.16, l);
-    let gone = smoothstep(0.20, 0.48, l);
+    let gone = burn_gone(p, prog);
     // embers are lines and dots in the char, never a coat of paint on a leaf
     let vein = smoothstep(0.66, 0.80, value_noise(p.xz * 4.8 + vec2<f32>(p.y * 3.4, 11.0)));
     let speck = smoothstep(0.80, 0.96, value_noise(p.xz * 9.0 + vec2<f32>(t * 0.6, p.y * 5.0)));
@@ -154,22 +158,15 @@ fn burn_plant(base: vec3<f32>, p: vec3<f32>, prog: f32, after: f32, t: f32) -> B
     rgb = mix(rgb, ash, max(charred, band * 0.85));
 
     // yellow at the root of a tongue, deep orange at its tips
-    let hot_col = mix(vec3<f32>(3.2, 1.5, 0.22), vec3<f32>(2.6, 0.55, 0.05), smoothstep(0.45, 0.80, tongue));
+    // 2026-11-04: deeper since the burning plants carry flames of their own
+    // (`fire_view::plant_torches`): the leaves glow at the front, the flame
+    // is the tongue in front of them, not a yellow paint on the cards
+    let hot_col = mix(vec3<f32>(2.3, 0.85, 0.10), vec3<f32>(1.7, 0.32, 0.03), smoothstep(0.45, 0.80, tongue));
     let ember_col = vec3<f32>(1.2, 0.16, 0.015);
     // the embers die down before the plant turns to charcoal
     let late = 1.0 - smoothstep(0.0, 0.85, after);
     let glow = hot * hot_col * flick + smoulder * ember_col * (0.7 * vein + 1.2 * speck) * flick * late;
     return Burnt(rgb, glow, gone);
-}
-
-// Where a leaf is eaten first: holes cut at every distance, in cells about
-// a pixel wide (`px_m` metres), so a crown thins out instead of darkening
-// to grey. Only the cut-out passes call it.
-fn hole_at(p: vec3<f32>, px_m: f32) -> f32 {
-    let cell = max(0.3, px_m * 1.5);
-    let coarse = hash21(floor(p.xz / cell) + vec2<f32>(floor(p.y / cell) * 37.0, 5.0));
-    let fine = value_noise(p.xz * 3.1 + vec2<f32>(p.y * 2.3, 17.0));
-    return mix(coarse, fine, 1.0 - smoothstep(1.0, 3.5, px_m));
 }
 
 // --- light ---------------------------------------------------------------
@@ -199,8 +196,26 @@ fn foliage_light(albedo: vec3<f32>, n: vec3<f32>, world: vec3<f32>, frag: vec4<f
         // the sun through the leaves, toward the eye, tinted by them
         let through = (pow(max(dot(-v, l), 0.0), 4.0) * 0.7 + max(-ndl, 0.0) * 0.25) * leafy;
         let leaf_light = albedo * (0.6 + 2.5 * albedo);
-        let h = normalize(l + v);
-        let sheen = pow(max(dot(n, h), 0.0), 28.0) * 0.05 * leafy;
+        // Dielectric GGX with Schlick Fresnel, shared by geometry and
+        // impostors. The scans have no measured roughness. Drying leaves
+        // get rougher as the fire consumes them. The 1/pi is in sun below.
+        let half_ray = l + v;
+        let h = half_ray * inverseSqrt(max(dot(half_ray, half_ray), 1e-6));
+        let nh = clamp(dot(n, h), 0.0, 1.0);
+        let nv = clamp(dot(n, v), 0.0, 1.0);
+        let nl = max(ndl, 0.0);
+        let rough = mix(0.92, 0.66, leafy);
+        let a = rough * rough;
+        let d = 1.0 + (a * a - 1.0) * nh * nh;
+        let k = 0.5 * a;
+        let visibility = 0.25 / (mix(nv, 1.0, k) * mix(nl, 1.0, k));
+        let grazing = 1.0 - clamp(dot(v, h), 0.0, 1.0);
+        let fresnel = 0.04 + 0.96 * pow(grazing, 5.0);
+        // Crown normals are shared across whole leaf cards. Suppress the
+        // reflection on the back and soften grazing peaks so a single
+        // normal cannot turn a whole spray of leaves white.
+        let reflection = (a * a / (d * d)) * visibility * fresnel * nl;
+        let sheen = smoothstep(0.0, 0.35, nv) * leafy * reflection / sqrt(1.0 + 300.0 * reflection * reflection);
         let sun = light.color.rgb * shadow * 0.31831;
         lit += sun * (albedo * diffuse * mix(1.0, occlusion, 0.5) + leaf_light * through * 0.8 + vec3<f32>(sheen));
     }
@@ -218,8 +233,19 @@ fn fragment(in: PlantOut, @builtin(front_facing) front: bool) -> @location(0) ve
             tex = canopy_texel(in.uv, in.canopy, normalize(in.normal), cdx, cdy);
         }
     }
+    let mip = clamp(log2(max(1.0, view_side() * max(length(dpdx(in.uv)), length(dpdy(in.uv))))), 0.0, 4.0);
+    var normal = in.normal;
+    var world = in.world;
+    if in.frames.z > 0.0 {
+        tex = sample_views(in.frames, in.uv, mip, 0.0);
+        let surface = sample_views(in.frames, in.uv, mip, 1.0).rgb * 2.0 - 1.0;
+        let eye = normalize(view.world_position - world);
+        let right = vec3<f32>(in.normal.x, 0.0, -in.normal.y);
+        normal = right * surface.x + cross(eye, right) * surface.y + eye * sqrt(max(0.0, 1.0 - dot(surface.xy, surface.xy)));
+        world += eye * surface.z * in.normal.z;
+    }
     let tex_width = fwidth(tex.a);
-    let p = in.world;
+    let p = world;
     let px_m = max(length(dpdx(p)), length(dpdy(p)));
     let t = plants.wind.w;
     let kind = in.info.x;
@@ -297,7 +323,7 @@ fn fragment(in: PlantOut, @builtin(front_facing) front: bool) -> @location(0) ve
 
     // a leaf card keeps its crown's normal, seen from either side; wood is
     // lit on the side seen
-    let n0 = normalize(in.normal + vec3<f32>(0.0, 1.0e-4, 0.0));
+    let n0 = normalize(normal + vec3<f32>(0.0, 1.0e-4, 0.0));
     let n = select(-n0, n0, front || leaf);
     var color = vec4<f32>(foliage_light(albedo, n, p, in.clip, leafy, clamp(in.info.z, 0.0, 1.0)), alpha);
     // fire is light, not a lit surface: a burning crown glows on its shaded

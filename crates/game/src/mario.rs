@@ -475,7 +475,7 @@ fn awaiting_rom_arrived(mode: &mut Playground) -> bool {
 /// Mario plays on the title screen and in the played day, paused or not
 /// (2026-10-21; before, only in the pause).
 pub fn available(k: &Kiosk, _sim: &Sim) -> bool {
-    k.title || k.phase == Phase::Gioco
+    k.photo.is_none() && (k.title || k.phase == Phase::Gioco)
 }
 
 fn hud(

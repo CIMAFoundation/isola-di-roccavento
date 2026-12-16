@@ -38,7 +38,7 @@ pub const WEBGL2: bool = cfg!(all(target_arch = "wasm32", not(feature = "webgpu"
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct Graphics {
-    /// Depth of field (and the depth prepass that only it needs).
+    /// Depth of field (it reads the main pass's depth: no prepass, `main.rs`).
     pub dof: bool,
     pub bloom: bool,
     /// MSAA samples: 4 or 1 (off).
@@ -95,7 +95,9 @@ impl Graphics {
         cascades: 4,
         shadow_distance: 4000.0,
         shadow_map: 2048,
-        vegetation: if WEBGL2 { 0.12 } else { 0.5 },
+        // 2026-11-04: twice the plants (a closed wood); +3 ms of GPU at 4x the
+        // pixels, measured with `KIOSK_SNAP_BENCH`
+        vegetation: if WEBGL2 { 0.12 } else { 1.0 },
         lod_m: 1400.0,
         terrain_shadows: true,
         terrain_stride: 1,
@@ -111,7 +113,7 @@ impl Graphics {
         smaa: true,
         cascades: 3,
         shadow_distance: 2500.0,
-        vegetation: if WEBGL2 { 0.12 } else { 0.35 },
+        vegetation: if WEBGL2 { 0.12 } else { 0.6 },
         lod_m: 1000.0,
         cover_m: if WEBGL2 { 0.0 } else { 35.0 },
         ..Graphics::ALTA
@@ -183,6 +185,13 @@ impl Graphics {
         ..Graphics::WEB_MEDIA
     };
 
+    /// This run asked for a light level (`bassa`, the light profile in the
+    /// browser): what has distances of its own (the realistic style's LODs)
+    /// shortens them.
+    pub fn light() -> bool {
+        Graphics::from_env().lod_m <= Graphics::BASSA.lod_m
+    }
+
     /// The preset from `KIOSK_QUALITY`, then the `KIOSK_GFX` overrides, then
     /// the old `KIOSK_VEG_DENSITY` (which still wins for the vegetation).
     /// In the browser the page decides (`window.roccaProfile`, see `web/index.html`).
@@ -197,6 +206,17 @@ impl Graphics {
                 Some("media") => Graphics::WEB_MEDIA,
                 _ => Graphics::WEB,
             };
+            // The realistic style asked for on WebGL2 (`?scans=1`, in trial):
+            // the browser's level as it is (its terrain stride, its shadows),
+            // but the scanned plants as models by distance, with the light
+            // level's short thresholds ([`Graphics::light`]); the browser's
+            // own levels draw stand-ins only (`lod_m` 0). The desktop's
+            // light level whole, tried first, took the ground at every
+            // sample: 300 MB more of textures and buffers, and the phone
+            // closed the page (user, 2026-11-13).
+            if WEBGL2 && web_param("scans").as_deref() == Some("1") {
+                g = Graphics { lod_m: Graphics::BASSA.lod_m, lobes: false, vegetation: g.vegetation.max(Graphics::BASSA.vegetation), ..g };
+            }
             // `?gfx=` as `KIOSK_GFX`, e.g. `veg=0,terrain_stride=8`
             if let Some(spec) = web_param("gfx") {
                 g.apply(&spec);
@@ -307,6 +327,21 @@ impl Graphics {
         }
     }
 
+    /// The sun's shadow cascades: `cascades` of them out to
+    /// `shadow_distance`, the first to 80 m, each read from 0.7 of the far
+    /// bound of the one before (the scanned plants' levels end there:
+    /// `vegetation::render`).
+    pub fn sun_cascades(&self) -> bevy::light::CascadeShadowConfig {
+        bevy::light::CascadeShadowConfigBuilder {
+            num_cascades: self.cascades,
+            minimum_distance: 2.0,
+            maximum_distance: self.shadow_distance,
+            first_cascade_far_bound: 80.0,
+            overlap_proportion: 0.3,
+        }
+        .build()
+    }
+
     pub fn msaa(&self) -> Msaa {
         // WebGL2 has no multisampled HDR targets.
         if WEBGL2 || self.msaa < 4 { Msaa::Off } else { Msaa::Sample4 }
@@ -367,18 +402,23 @@ fn web_profile() -> Option<String> {
     None
 }
 
-/// A parameter of the page's address (`?gfx=veg=0`, see [`Graphics::from_env`]).
-/// Always `None` on the desktop.
+/// A parameter of the page's address (`?gfx=veg=0`, see [`Graphics::from_env`]),
+/// or, if the address does not say, what the page chose for this browser
+/// (`window.roccaAuto`, `web/index.html`). Always `None` on the desktop.
 #[cfg(target_arch = "wasm32")]
-fn web_param(name: &str) -> Option<String> {
+pub(crate) fn web_param(name: &str) -> Option<String> {
     let location = js_sys::Reflect::get(&js_sys::global(), &"location".into()).ok()?;
     let search = js_sys::Reflect::get(&location, &"search".into()).ok()?.as_string()?;
     let search = js_sys::decode_uri_component(&search).ok()?.as_string()?;
-    search.trim_start_matches('?').split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v.to_string()))
+    let asked = search.trim_start_matches('?').split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v.to_string()));
+    asked.or_else(|| {
+        let auto = js_sys::Reflect::get(&js_sys::global(), &"roccaAuto".into()).ok()?;
+        js_sys::Reflect::get(&auto, &name.into()).ok()?.as_string()
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn web_param(_: &str) -> Option<String> {
+pub(crate) fn web_param(_: &str) -> Option<String> {
     None
 }
 

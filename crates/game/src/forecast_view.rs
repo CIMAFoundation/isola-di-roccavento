@@ -139,6 +139,7 @@ pub fn update(
         view.running = None;
         clear(&mut view, &mut commands, &marks);
     }
+    let visibility = if kiosk.shows_marks() { Visibility::Inherited } else { Visibility::Hidden };
     let due = sim.forecast_epoch();
     if due.is_none() {
         if view.shown.is_some() || view.running.is_some() || !marks.is_empty() {
@@ -185,18 +186,16 @@ pub fn update(
                     NotShadowCaster,
                     NotShadowReceiver,
                     ForecastMark,
+                    visibility,
                 ));
                 view.shown = Some((f, at));
             }
             Poll::Done(Ok(_)) => {}
         }
     }
-    // the title screen's game shows no signs, nor does the debrief
-    let hide = !matches!(kiosk.phase, crate::kiosk::Phase::Tutorial | crate::kiosk::Phase::Gioco);
-    let want = if hide { Visibility::Hidden } else { Visibility::Inherited };
     for (_, mut v) in &mut marks {
-        if *v != want {
-            *v = want;
+        if *v != visibility {
+            *v = visibility;
         }
     }
 }
@@ -216,7 +215,7 @@ pub fn labels(
         return;
     }
     let Some((_, at)) = &view.shown else { return };
-    if !matches!(kiosk.phase, crate::kiosk::Phase::Tutorial | crate::kiosk::Phase::Gioco) {
+    if !kiosk.shows_marks() {
         return;
     }
     let Ok((cam, gt)) = cameras.single() else { return };

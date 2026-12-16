@@ -39,9 +39,18 @@ use scenario::{Building, Pos, Scenario};
 
 use crate::sim::Sim;
 use crate::materials::{self, Finish, StructureMaterial};
+use crate::materials::masonry::{self, Masonry, MasonryMaterial, Part};
 
 #[path = "town_kit.rs"]
 mod town_kit;
+// the kit's toy trees, for the scanned trees put in their place (`vegetation`)
+pub(crate) use town_kit::kit_trees;
+
+#[path = "houses.rs"]
+mod houses;
+
+#[path = "house_models.rs"]
+mod house_models;
 
 /// Unlit window glass — dark enough that a daylit building reads as an
 /// ordinary wall with punched openings, not a lattice of black holes.
@@ -99,6 +108,10 @@ struct Structure {
     lit: bool,
     /// Simulated time this structure caught, if it has.
     alight_at_s: f32,
+    /// A downloaded model stands here (`house_models`): its column of the
+    /// models' data texture, where its state is drawn (its vertices in the
+    /// chunk are only the footing).
+    model: Option<u32>,
 }
 
 struct Chunk {
@@ -111,6 +124,9 @@ struct Chunk {
 #[derive(Resource)]
 pub struct Buildings {
     chunks: Vec<Chunk>,
+    /// The house models' data texture and its texels as built, house by
+    /// house (`materials::house::data_image`), if any model stands.
+    models: Option<(Handle<Image>, Vec<[f32; 4]>)>,
     /// Sim generation `damage` last ran for (`u64::MAX` = none, after a restart).
     damage_gen: u64,
 }
@@ -120,8 +136,14 @@ pub fn spawn(
     sim: Res<Sim>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StructureMaterial>>,
+    mut masonry_materials: ResMut<Assets<MasonryMaterial>>,
+    mut house_materials: ResMut<Assets<materials::house::HouseMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let scn = &sim.scn;
+    // With the scanned plants, photographed plaster, tiles and stone
+    // (`materials::masonry`, 2026-11-06); without, exactly as before.
+    let real = masonry::textures(&mut images);
 
     // Storeys, where the population bake knows them.
     let mut levels: HashMap<i64, u8> = HashMap::new();
@@ -134,6 +156,23 @@ pub fn spawn(
         residents.entry(h.building).or_default().push(h.id as u32);
     }
 
+    let base_material = StandardMaterial {
+        base_color: Color::WHITE,
+        perceptual_roughness: 0.75,
+        metallic: 0.0,
+        reflectance: 0.35,
+        ..default()
+    };
+    // the houses built facade by facade, in their own material (`houses`,
+    // `materials::house`); the photographed masonry if its files are missing
+    // the downloaded house models' colours and state (`house_models`), filled
+    // once the houses are placed
+    let model_data = images.add(materials::house::data_image(&[], 1));
+    let house_material = real.as_ref().and_then(|_| materials::house::material(base_material.clone(), &mut images, model_data.clone())).map(|m| house_materials.add(m));
+    let library = house_material.as_ref().and_then(|_| house_models::Library::load(&mut meshes));
+    let mut placed: Vec<house_models::Placement> = Vec::new();
+    let masonry_material = if house_material.is_some() { None } else { real.as_ref().map(|t| masonry_materials.add(masonry::material(base_material, t, Masonry::Town))) };
+    let ctx = house_material.as_ref().map(|_| houses::Context::new(scn));
     let material = materials.add(materials::structure(StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 0.75,
@@ -167,16 +206,21 @@ pub fn spawn(
         if bucket.is_empty() {
             continue;
         }
-        let mut builder = Builder::default();
+        let mut builder = Builder { real: real.is_some(), ..default() };
         let mut structures = Vec::new();
 
         for b in bucket {
             let start = builder.positions.len() as u32;
+            let mut model = None;
             let Some((win_start, win_end)) =
-                emit_building(scn, b, levels.get(&b.id).copied(), &mut builder)
+                emit_building(scn, b, levels.get(&b.id).copied(), ctx.as_ref(), library.as_ref(), &mut model, &mut builder)
             else {
                 continue;
             };
+            let model = model.map(|p| {
+                placed.push(p);
+                placed.len() as u32 - 1
+            });
             let households = residents.get(&b.id).cloned().unwrap_or_default();
             structures.push(Structure {
                 households,
@@ -191,6 +235,7 @@ pub fn spawn(
                 drawn: Damage::None as u8,
                 lit: false,
                 alight_at_s: f32::INFINITY,
+                model,
             });
             count += 1;
         }
@@ -201,9 +246,11 @@ pub fn spawn(
         tris += builder.indices.len() / 3;
         let base = builder.colors.clone();
         let mesh = meshes.add(builder.finish());
-        commands.spawn(((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())),
-            crate::terrain_mesh::PauseSolid,
-        ));
+        match (&house_material, &masonry_material) {
+            (Some(m), _) => commands.spawn(((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone())), crate::terrain_mesh::PauseSolid)),
+            (None, Some(m)) => commands.spawn(((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone())), crate::terrain_mesh::PauseSolid)),
+            (None, None) => commands.spawn(((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())), crate::terrain_mesh::PauseSolid)),
+        };
         chunks.push(Chunk {
             mesh,
             structures,
@@ -216,8 +263,18 @@ pub fn spawn(
         chunks.len(),
         tris as f32 / 1e6
     );
+    let models = match (&library, &house_material) {
+        (Some(lib), Some(m)) if !placed.is_empty() => {
+            house_models::spawn(&mut commands, lib, &placed, m);
+            let texels: Vec<[f32; 4]> = placed.iter().flat_map(|p| p.texels).collect();
+            let _ = images.insert(&model_data, materials::house::data_image(&texels, placed.len() as u32));
+            Some((model_data, texels))
+        }
+        _ => None,
+    };
     commands.insert_resource(Buildings {
         chunks,
+        models,
         damage_gen: u64::MAX,
     });
 }
@@ -287,6 +344,31 @@ mod palette {
     pub const INDUSTRIAL_WALL: [f32; 3] = [0.74, 0.74, 0.72];
     pub const INDUSTRIAL_ROOF: [f32; 3] = [0.52, 0.55, 0.57];
     pub const CIVIC_WALL: [f32; 3] = [0.90, 0.89, 0.85];
+
+    /// With the photographed masonry (`materials::masonry`): the lime washes
+    /// of Liguria as photographs show them, sun-faded (ochre, Genoa red,
+    /// salmon, cream, straw, a grey-green), and the clay of the tiles. The
+    /// photographs add their own shade, so these are a little lighter.
+    pub mod real {
+        pub const WALLS: [[f32; 3]; 8] = [
+            [0.88, 0.72, 0.50], // ochre
+            [0.86, 0.60, 0.48], // salmon
+            [0.92, 0.88, 0.80], // cream
+            [0.80, 0.52, 0.44], // faded Genoa red
+            [0.92, 0.82, 0.60], // straw
+            [0.78, 0.78, 0.70], // grey-green
+            [0.90, 0.78, 0.66], // apricot
+            [0.84, 0.66, 0.56], // rose
+        ];
+        pub const ROOFS: [[f32; 3]; 5] = [
+            [0.70, 0.36, 0.24],
+            [0.76, 0.42, 0.28],
+            [0.62, 0.32, 0.24],
+            [0.74, 0.48, 0.34],
+            [0.58, 0.38, 0.30],
+        ];
+        pub const CIVIC_WALL: [f32; 3] = [0.88, 0.85, 0.78];
+    }
 }
 
 /// Footprint magnification (see `emit_building`).
@@ -302,6 +384,9 @@ fn emit_building(
     scn: &Scenario,
     b: &Building,
     baked_levels: Option<u8>,
+    ctx: Option<&houses::Context>,
+    library: Option<&house_models::Library>,
+    model: &mut Option<house_models::Placement>,
     out: &mut Builder,
 ) -> Option<(u32, u32)> {
     let n = b.ring.len();
@@ -317,7 +402,11 @@ fn emit_building(
     if area < 6.0 {
         return None;
     }
-    town_kit::garden(scn, b, out);
+    // The kit's toy trees beside the houses would be cartoons among the
+    // scanned plants: not drawn with them.
+    if !out.real {
+        town_kit::garden(scn, b, out);
+    }
 
     // OSM rings repeat the first point as the last; drop it, and drop any
     // vertex that duplicates its predecessor, or the wall quads degenerate.
@@ -345,6 +434,25 @@ fn emit_building(
     // Wind counter-clockwise so wall normals face outward.
     if signed_area(&ring) < 0.0 {
         ring.reverse();
+    }
+
+    // In the realistic style, a downloaded model where one fits
+    // (`house_models`); else a house built facade by facade (`houses`).
+    if let (Some(ctx), Some(lib)) = (ctx, library) {
+        if matches!(Kind::of(b.kind.as_deref(), area), Kind::House | Kind::Apartments) {
+            if let Some(p) = house_models::place(lib, scn, b, ctx, &ring, out) {
+                *model = Some(p);
+                let end = out.positions.len() as u32;
+                return Some((end, end));
+            }
+        }
+    }
+    if let Some(ctx) = ctx {
+        if matches!(Kind::of(b.kind.as_deref(), area), Kind::House | Kind::Apartments) {
+            if let Some(range) = houses::emit(scn, b, ctx, &ring, out) {
+                return Some(range);
+            }
+        }
     }
 
     // Toy scale: a diorama house is bigger than a real one, so the town reads
@@ -423,6 +531,23 @@ fn emit_building(
                 _ => palette::ROOFS[(hash01(b.id as u64, 0x3D) * 6.0) as usize % 6],
             },
         );
+    // With the photographed masonry, the palette of real Ligurian plaster
+    // (a cartoon's mint and sky blue go) and of clay tiles only.
+    let (wall, roof) = if out.real {
+        (
+            match kind {
+                Kind::Industrial => palette::INDUSTRIAL_WALL,
+                Kind::Civic => palette::real::CIVIC_WALL,
+                _ => palette::real::WALLS[(hash01(b.id as u64, 0x7C) * 8.0) as usize % 8],
+            },
+            match kind {
+                Kind::Industrial | Kind::Shed => palette::INDUSTRIAL_ROOF,
+                _ => palette::real::ROOFS[(hash01(b.id as u64, 0x3D) * 5.0) as usize % 5],
+            },
+        )
+    } else {
+        (wall, roof)
+    };
     let (wall, roof) = (linear(wall), linear(roof));
     // A plinth: the darker, damper base course every masonry building on this
     // coast has. It is also what stops a wall reading as an untextured plane.
@@ -433,13 +558,15 @@ fn emit_building(
     for i in 0..m {
         let a = ring[i];
         let c = ring[(i + 1) % m];
+        out.part = Part::Stone as u8;
         out.quad(
             [a.x, base, -a.y],
             [c.x, base, -c.y],
             [c.x, plinth_top, -c.y],
             [a.x, plinth_top, -a.y],
-            plinth,
+            if out.real { [plinth[0] * 1.1, plinth[1] * 1.1, plinth[2] * 1.1] } else { plinth },
         );
+        out.part = Part::Plaster as u8;
         out.quad(
             [a.x, plinth_top, -a.y],
             [c.x, plinth_top, -c.y],
@@ -461,7 +588,9 @@ fn emit_building(
         for i in 0..m {
             let a = ring[i];
             let c = ring[(i + 1) % m];
+            out.part = GLASS;
             emit_windows(a, c, plinth_top, eave, rows, out);
+            out.part = Part::Plaster as u8;
         }
     }
     let window_end = out.positions.len() as u32;
@@ -483,6 +612,7 @@ fn emit_building(
     // Both hang on the footprint edge that faces most nearly south (weighted by
     // its length), not on the bounding box: on a rotated or L-shaped footprint
     // the box edge floats in the air beside the wall.
+    out.part = 0;
     if b.kind.as_deref() == Some("shop") {
         let mut best: Option<(f32, Pos, Pos, (f32, f32))> = None;
         for i in 0..m {
@@ -544,6 +674,7 @@ fn emit_building(
     let eaves: Vec<Pos> = offset_ring(&ring, centroid, EAVE_M);
     // Underside of the overhang, in shadow.
     let soffit = [roof[0] * 0.35, roof[1] * 0.35, roof[2] * 0.35];
+    out.part = Part::Tiles as u8;
     for i in 0..m {
         let a = ring[i];
         let c = ring[(i + 1) % m];
@@ -560,6 +691,7 @@ fn emit_building(
 
     if kind.flat_roof() {
         // Flat roof with a low parapet: an industrial shed silhouette.
+        out.part = Part::Plaster as u8;
         let top = eave + 0.5;
         for i in 0..m {
             let a = eaves[i];
@@ -612,9 +744,11 @@ fn emit_building(
                 Pos { x: c.x + k * 0.5, y: c.y + k * 0.5 },
                 Pos { x: c.x - k * 0.5, y: c.y + k * 0.5 },
             ];
+            out.part = Part::Plaster as u8;
             out.prism(&sq, ridge - 0.8, ridge + k * 2.2, [0.78, 0.70, 0.62], [0.35, 0.30, 0.28]);
         }
     }
+    out.part = 0;
     Some((window_start, window_end))
 }
 
@@ -695,6 +829,27 @@ fn emit_window_dressing(a: Pos, c: Pos, plinth_top: f32, eave: f32, rows: usize,
                     out.quad_on(off(at(k0, y_lo), 0.07), off(at(k1, y_lo), 0.07), off(at(k1, y_hi), 0.07), off(at(k0, y_hi), 0.07), col, SHUTTER);
                 }
             }
+            if out.real {
+                // A painted frame around the glass and a cross of glazing
+                // bars: what makes a dark rectangle a window from near.
+                let part = std::mem::replace(&mut out.part, Part::Frame as u8);
+                let frame = linear(palette::SILL);
+                let bar = 0.09;
+                let (fy0, fy1) = (y_lo - 0.02, y_hi + 0.06);
+                let (k0, k1) = (-1.0 - 0.12 / half_w, 1.0 + 0.12 / half_w);
+                // jambs and head, a little proud of the wall
+                for (ka, kb) in [(k0, -1.0), (1.0, k1)] {
+                    out.quad(off(at(ka, fy0), 0.06), off(at(kb, fy0), 0.06), off(at(kb, fy1), 0.06), off(at(ka, fy1), 0.06), frame);
+                }
+                out.quad(off(at(-1.0, y_hi), 0.06), off(at(1.0, y_hi), 0.06), off(at(1.0, fy1), 0.06), off(at(-1.0, fy1), 0.06), frame);
+                // glazing bars over the glass (which is 4 cm proud)
+                let dark = [frame[0] * 0.8, frame[1] * 0.8, frame[2] * 0.8];
+                let bw = bar / half_w;
+                out.quad(off(at(-bw * 0.5, y_lo), 0.07), off(at(bw * 0.5, y_lo), 0.07), off(at(bw * 0.5, y_hi), 0.07), off(at(-bw * 0.5, y_hi), 0.07), dark);
+                let ym = y_lo + (y_hi - y_lo) * 0.62;
+                out.quad(off(at(-1.0, ym - bar * 0.5), 0.07), off(at(1.0, ym - bar * 0.5), 0.07), off(at(1.0, ym + bar * 0.5), 0.07), off(at(-1.0, ym + bar * 0.5), 0.07), dark);
+                out.part = part;
+            }
             // sill: a top and a front face, proud of the wall
             let (s0, s1) = (at(-1.15, y_lo - 0.02), at(1.15, y_lo - 0.02));
             out.quad(off(s0, 0.0), off(s0, 0.22), off(s1, 0.22), off(s1, 0.0), sill);
@@ -730,6 +885,9 @@ fn linear(c: [f32; 3]) -> [f32; 3] {
 
 /// Vertex surface of the shutters (`materials::surface_alpha`): louvres.
 const SHUTTER: u8 = 11;
+
+/// Vertex surface of window glass, with the photographed masonry.
+const GLASS: u8 = 4;
 
 fn signed_area(ring: &[Pos]) -> f32 {
     let n = ring.len();
@@ -775,6 +933,19 @@ struct Builder {
     normals: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
+    /// The photographed masonry is on (`materials::masonry`): the vertices
+    /// carry what they are made of, `part`.
+    real: bool,
+    /// What the quads emitted now are (`masonry::Part`, or a structure
+    /// surface id), when `real`; 0: a prop, as it is.
+    part: u8,
+    /// Quads emitted now face straight up whatever their slope (paving
+    /// draped on the ground, `town_kit`).
+    up_normals: bool,
+    /// The house each run of vertices belongs to, for the house material's
+    /// uv (`materials::house`): from the vertex index on, the ground at its
+    /// foot and its own number. Empty: no uv.
+    spans: Vec<(u32, [f32; 2])>,
 }
 
 impl Builder {
@@ -785,11 +956,17 @@ impl Builder {
         self.quad_on(a, b, c, d, color, 0);
     }
 
+    /// The vertex alpha of what is emitted now, for a vertex of no surface
+    /// of its own: always 1.0 (none) without the photographed masonry.
+    fn part_alpha(&self) -> f32 {
+        materials::surface_alpha(if self.real { self.part } else { 0 })
+    }
+
     /// A quad of a given vertex surface (`materials::surface_alpha`).
     fn quad_on(&mut self, a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], color: [f32; 3], surface: u8) {
-        let n = normal(a, b, c);
+        let n = if self.up_normals { [0.0, 1.0, 0.0] } else { normal(a, b, c) };
         let start = self.positions.len() as u32;
-        let alpha = materials::surface_alpha(surface);
+        let alpha = if surface == 0 { self.part_alpha() } else { materials::surface_alpha(surface) };
         for v in [a, b, c, d] {
             self.positions.push(v);
             self.normals.push(n);
@@ -797,6 +974,25 @@ impl Builder {
         }
         self.indices
             .extend_from_slice(&[start, start + 1, start + 2, start, start + 2, start + 3]);
+    }
+
+    /// From here on the vertices are of the house standing on `foot`, of
+    /// number `seed` (`materials::house`).
+    fn house_span(&mut self, foot: f32, seed: f32) {
+        self.spans.push((self.positions.len() as u32, [foot, seed]));
+    }
+
+    /// Flat-shaded triangle, wound a-b-c.
+    fn tri(&mut self, a: [f32; 3], b: [f32; 3], c: [f32; 3], color: [f32; 3]) {
+        let n = normal(a, b, c);
+        let start = self.positions.len() as u32;
+        let alpha = self.part_alpha();
+        for v in [a, b, c] {
+            self.positions.push(v);
+            self.normals.push(n);
+            self.colors.push([color[0], color[1], color[2], alpha]);
+        }
+        self.indices.extend_from_slice(&[start, start + 1, start + 2]);
     }
 
     /// A CCW ring extruded from `y0` to `y1`, with a flat cap.
@@ -812,13 +1008,14 @@ impl Builder {
     /// Cap a ring at height `y` with a fan around its centroid.
     fn fan(&mut self, ring: &[Pos], y: f32, c: Pos, color: [f32; 3]) {
         let start = self.positions.len() as u32;
+        let alpha = self.part_alpha();
         self.positions.push([c.x, y, -c.y]);
         self.normals.push([0.0, 1.0, 0.0]);
-        self.colors.push([color[0], color[1], color[2], 1.0]);
+        self.colors.push([color[0], color[1], color[2], alpha]);
         for p in ring {
             self.positions.push([p.x, y, -p.y]);
             self.normals.push([0.0, 1.0, 0.0]);
-            self.colors.push([color[0], color[1], color[2], 1.0]);
+            self.colors.push([color[0], color[1], color[2], alpha]);
         }
         let n = ring.len() as u32;
         for i in 0..n {
@@ -828,6 +1025,7 @@ impl Builder {
     }
 
     fn finish(self) -> Mesh {
+        let n = self.positions.len();
         let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::default(),
@@ -835,6 +1033,16 @@ impl Builder {
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);
         mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals);
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
+        if !self.spans.is_empty() {
+            let mut uv = vec![[-1.0e4f32, 0.5f32]; n];
+            for (k, &(from, v)) in self.spans.iter().enumerate() {
+                let to = self.spans.get(k + 1).map_or(n, |s| s.0 as usize);
+                for x in &mut uv[(from as usize).min(n)..to.min(n)] {
+                    *x = v;
+                }
+            }
+            mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+        }
         mesh.insert_indices(Indices::U32(self.indices));
         mesh
     }
@@ -893,6 +1101,7 @@ pub fn reset(
     mut restarted: MessageReader<crate::sim::SimRestarted>,
     mut buildings: ResMut<Buildings>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     if restarted.is_empty() {
         return;
@@ -907,6 +1116,11 @@ pub fn reset(
         }
         if let Some(mut mesh) = meshes.get_mut(&chunk.mesh) {
             mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, chunk.base.clone());
+        }
+    }
+    if let Some((h, texels)) = &buildings.models {
+        if let Some(mut img) = images.get_mut(h) {
+            *img = materials::house::data_image(texels, (texels.len() / materials::house::DATA_ROWS as usize) as u32);
         }
     }
 }
@@ -967,6 +1181,7 @@ pub fn damage(
     sim: Res<Sim>,
     mut buildings: ResMut<Buildings>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
     mut frame: ResMut<crate::streamed_mesh::StreamedFrame>,
 ) {
     // The sim is flagged changed every frame (kiosk systems take it mutably);
@@ -980,7 +1195,9 @@ pub fn damage(
     let warm: Vec<bool> = fields.iter().map(|f| f.radiant + f.ember > 0.05).collect();
     let lost: Vec<bool> = fields.iter().map(|f| f.alight).collect();
 
-    let Buildings { chunks, .. } = &mut *buildings;
+    let Buildings { chunks, models, .. } = &mut *buildings;
+    // the models whose state changed: (column, state)
+    let mut model_states: Vec<(u32, u8)> = Vec::new();
 
     for chunk in chunks.iter_mut() {
         // the vertices of the structures that change
@@ -1006,6 +1223,9 @@ pub fn damage(
                 s.drawn = want;
                 dirty.start = dirty.start.min(s.vert_start as usize);
                 dirty.end = dirty.end.max(s.vert_end as usize);
+                if let Some(m) = s.model {
+                    model_states.push((m, want | if s.lit { 4 } else { 0 }));
+                }
             }
         }
         if dirty.is_empty() {
@@ -1024,5 +1244,20 @@ pub fn damage(
             }
         }
         crate::streamed_mesh::write_range(&mut frame, chunk.mesh.id(), mesh, dirty);
+    }
+    // The models' state, in their column of the data texture (the door's
+    // alpha, `house.wesl`): written in place, it is a few kilobytes.
+    if let (Some((h, texels)), false) = (models.as_ref(), model_states.is_empty()) {
+        let columns = (texels.len() / materials::house::DATA_ROWS as usize) as u32;
+        if let Some(mut img) = images.get_mut(h) {
+            if let Some(data) = img.data.as_mut() {
+                for (col, state) in model_states {
+                    let at = ((4 * columns + col) * 16 + 12) as usize;
+                    if let Some(b) = data.get_mut(at..at + 4) {
+                        b.copy_from_slice(&(state as f32).to_le_bytes());
+                    }
+                }
+            }
+        }
     }
 }

@@ -82,9 +82,12 @@ fn aim(
     gfx: Res<crate::quality::Graphics>,
     mario: Option<Res<crate::mario::Playground>>,
     cams: Query<(Entity, &Camera, Option<&Upscale>), With<OrbitCamera>>,
+    kiosk: Option<Res<crate::kiosk::Kiosk>>,
 ) {
-    // Mario's outline reads the depth at screen resolution
-    let scale = if mario.is_some_and(|m| m.active) { 1.0 } else { gfx.render_scale };
+    // Mario's outline and the photo lens read the depth at screen resolution.
+    let full = mario.is_some_and(|m| m.active)
+        || kiosk.is_some_and(|k| k.photo.as_ref().is_some_and(|photo| photo.uses_dof()));
+    let scale = if full { 1.0 } else { gfx.render_scale };
     for (e, cam, had) in &cams {
         let want = (!whole(scale)).then(|| cam.physical_viewport_size()).flatten().map(|full| {
             let full = full.as_vec2().max(Vec2::ONE);

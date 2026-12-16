@@ -362,6 +362,11 @@ fn apply(st: &State, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter
     let on = |p: Pos| crate::frame::to_bevy(p, sim.scn.terrain.height_at(p));
     let (focus, span) = match st.at.as_str() {
         "home" => return Some((Vec3::NAN, st.dist, st.yaw, st.pitch)),
+        // a cell burning now, the middle one of the front's list
+        "front" => match sim.fire.active_cells() {
+            [] => return Some((Vec3::NAN, st.dist, st.yaw, st.pitch)),
+            cells => (on(sim.scn.world.centre_of(cells[cells.len() / 2])), None),
+        },
         "fire" => match super::view::fire_extent(sim) {
             Some((mid, span)) => (Vec3::new(mid.x, 0.0, mid.y), Some(span * 2.8)),
             None => return Some((Vec3::NAN, st.dist, st.yaw, st.pitch)),
@@ -463,7 +468,9 @@ pub fn drive(
     } else {
         *view = SnapView::default();
     }
-    let ready = (st.phase != "fine" || kiosk.baseline().is_some()) && (!st.mario || mario.snapshot_ready());
+    let ready = (st.phase != "fine" || kiosk.baseline().is_some())
+        && (!st.mario || mario.snapshot_ready())
+        && !hi_trees_pending();
     if let Some(b) = bench_s().filter(|_| p.waited > SETTLE_S && ready) {
         if p.frames.is_empty() {
             if let Some(c) = &costs {
@@ -471,6 +478,7 @@ pub fn drive(
                 c.gpu_pass.lock().unwrap().clear();
                 c.encode.lock().unwrap().clear();
                 c.render.lock().unwrap().clear();
+                c.volume.lock().unwrap().clear();
             }
         }
         if p.waited < SETTLE_S + b {
@@ -487,6 +495,17 @@ pub fn drive(
             let (em, _, _) = stat(&mut c.encode.lock().unwrap());
             let (rm, rp, rx) = stat(&mut c.render.lock().unwrap());
             eprintln!("bench: {:<14} gpu {gm:5.2} ms (p95 {gp:5.2}, max {gx:5.1})  render thread {rm:5.2} ms (p95 {rp:5.2}, max {rx:5.1}, graph {em:5.2})  main {cm:5.2} ms (p95 {cp:5.2}, max {cx:5.1})", st.name);
+            // The end of the fire's volume passes after their stamp
+            // (`bench::PassStamps`, `KIOSK_VOL_STAMP` for which pass). Not
+            // what they cost: here the stamp falls inside the main pass,
+            // whose shading is still under way (in the fire lab, with next
+            // to no scene, it is their cost). Two runs of one view differ by
+            // what changed in the volumes: a pass more, a march of one step
+            // (`KIOSK_VOL_SET=passi=1`).
+            let (vm, vp, vx) = stat(&mut c.volume.lock().unwrap());
+            if vx > 0.0 {
+                eprintln!("bench: {:<14} volumi {vm:5.2} ms (p95 {vp:5.2}, max {vx:5.1}; differences only)", st.name);
+            }
         }
         let mut f = std::mem::take(&mut p.frames);
         f.sort_by(f32::total_cmp);
@@ -577,8 +596,8 @@ pub fn hide_marks(
     >,
 ) {
     // Mario has the whole map: no isochrones, hexes, cones or other marks
-    let hide = if mario.active { SnapHide { iso: true, marks: true, ui: hide.ui } } else { *hide };
-    if !active() && !mario.active {
+    let hide = if mario.active || crate::playtest::hide() { SnapHide { iso: true, marks: true, ui: hide.ui } } else { *hide };
+    if !active() && !mario.active && !crate::playtest::hide() {
         return;
     }
     if hide.iso {
@@ -595,9 +614,22 @@ pub fn hide_marks(
 
 /// After egui has made its output: no interface in the picture.
 pub fn hide_ui(hide: Res<SnapHide>, mut out: Query<&mut bevy_egui::EguiRenderOutput>) {
-    if hide.ui {
+    if hide.ui || crate::playtest::hide() {
         for mut o in &mut out {
             o.paint_jobs = Default::default();
         }
+    }
+}
+
+/// Whether the full-resolution trees (`hi_trees`, desktop only) are still
+/// being built: a snapshot waits for them.
+fn hi_trees_pending() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        crate::hi_trees::PENDING.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        false
     }
 }
