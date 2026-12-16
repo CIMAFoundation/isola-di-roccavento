@@ -20,7 +20,7 @@ pub mod flags;
 pub mod icons;
 pub mod lang;
 pub mod marks;
-mod photo;
+pub(crate) mod photo;
 pub mod pins;
 pub mod screens;
 pub mod snap;

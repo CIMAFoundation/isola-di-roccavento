@@ -52,6 +52,10 @@ pub struct PadView {
     pub photo_adjust: Vec3,
     pub photo_hide: bool,
     pub photo_reset: bool,
+    pub photo_page: bool,
+    pub photo_option: bool,
+    pub photo_capture: bool,
+    pub photo_dof: bool,
 }
 
 /// Set by `kiosk::ui`: `game` is the map with its list (the sticks are the
@@ -133,6 +137,10 @@ fn virtual_mouse(
         );
         view.photo_hide = just(south);
         view.photo_reset = just(GamepadButton::West);
+        view.photo_page = just(GamepadButton::North);
+        view.photo_option = just(GamepadButton::LeftThumb);
+        view.photo_capture = just(GamepadButton::RightThumb);
+        view.photo_dof = just(GamepadButton::Start);
     } else if mode.game {
         view.home = just(GamepadButton::RightTrigger);
         view.pause = just(GamepadButton::North);

@@ -433,6 +433,11 @@ fn kiosk_systems(app: &mut App) {
             (kiosk::step, kiosk::snap::drive, kiosk::view::camera.run_if(map_camera_allowed), kiosk::snap::hold, playtest::observe)
                 .chain()
                 .run_if(in_state(AppState::Playing)),
+            (kiosk::photo::apply_lens, kiosk::photo::capture)
+                .chain()
+                .after(kiosk::snap::hold)
+                .after(quality_live::apply_live)
+                .run_if(in_state(AppState::Playing)),
             kiosk::snap::hide_marks
                 .after(kiosk::pins::update)
                 .after(kiosk::marks::update_teams)

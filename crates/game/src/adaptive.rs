@@ -290,11 +290,15 @@ pub fn resettle(auto: Option<ResMut<Adaptive>>) {
 
 pub fn adapt(
     time: Res<Time<Real>>,
+    kiosk: Option<Res<crate::kiosk::Kiosk>>,
     auto: Option<ResMut<Adaptive>>,
     mut gfx: ResMut<Graphics>,
     mut commands: Commands,
 ) {
     let Some(mut auto) = auto else { return };
+    if kiosk.is_some_and(|k| k.photo.is_some()) {
+        return;
+    }
     if *gfx != auto.written {
         // the operator picked a level or an antialiasing: not ours any more
         commands.remove_resource::<Adaptive>();
