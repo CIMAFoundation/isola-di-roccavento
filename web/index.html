@@ -329,7 +329,7 @@
       // too (in trial there: `?volumi=0` for the flames and the puffs of
       // before). If the renderer stops on them the game calls
       // `roccaVolumesFailed`: the same page again without them.
-      window.roccaAuto = { volumi: '1' };
+      window.roccaAuto = { volumi: '1', scans: '1' };
       window.roccaVolumesFailed = () => {
         const url = new URL(location.href);
         if (url.searchParams.get('volumi') === '0') return;

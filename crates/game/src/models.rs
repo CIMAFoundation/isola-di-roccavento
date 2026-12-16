@@ -281,7 +281,8 @@ pub fn scans() -> Option<&'static Scans> {
     SCANS
         .get_or_init(|| {
             let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("scans") } else { std::env::var("KIOSK_SCANS").ok() };
-            if asked.as_deref() != Some("1") {
+            // on unless asked off (2026-12-16: the default; `KIOSK_SCANS=0`, `?scans=0`)
+            if asked.as_deref() == Some("0") {
                 return None;
             }
             let read = |name: &str| scan_file(name).map_err(|e| warn!("scanned plants: {name}: {e}")).ok();

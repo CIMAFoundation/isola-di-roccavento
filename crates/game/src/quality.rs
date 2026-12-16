@@ -214,7 +214,7 @@ impl Graphics {
             // light level whole, tried first, took the ground at every
             // sample: 300 MB more of textures and buffers, and the phone
             // closed the page (user, 2026-11-13).
-            if WEBGL2 && web_param("scans").as_deref() == Some("1") {
+            if WEBGL2 && web_param("scans").as_deref() != Some("0") {
                 g = Graphics { lod_m: Graphics::BASSA.lod_m, lobes: false, vegetation: g.vegetation.max(Graphics::BASSA.vegetation), ..g };
             }
             // `?gfx=` as `KIOSK_GFX`, e.g. `veg=0,terrain_stride=8`

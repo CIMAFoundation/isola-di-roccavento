@@ -124,7 +124,8 @@ pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("volumi") } else { std::env::var("KIOSK_VOLUMI").ok() };
-        asked.as_deref() == Some("1")
+        // on unless asked off (2026-12-16: the default; `KIOSK_VOLUMI=0`, `?volumi=0`)
+        asked.as_deref() != Some("0")
     })
 }
 
