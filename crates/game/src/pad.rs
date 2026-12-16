@@ -49,6 +49,9 @@ pub struct PadView {
     pub confirm: bool,
     /// Evacuate the chosen district (X).
     pub evacuate: bool,
+    pub photo_adjust: Vec3,
+    pub photo_hide: bool,
+    pub photo_reset: bool,
 }
 
 /// Set by `kiosk::ui`: `game` is the map with its list (the sticks are the
@@ -89,6 +92,7 @@ fn deadzone(v: Vec2) -> Vec2 {
 fn virtual_mouse(
     pads: Query<&Gamepad>,
     mario: Res<Playground>,
+    kiosk: Option<Res<crate::kiosk::Kiosk>>,
     mode: Res<PadMode>,
     mut held: Local<bool>,
     time: Res<Time>,
@@ -110,14 +114,26 @@ fn virtual_mouse(
 
     let left = deadzone(Vec2::new(axis(GamepadAxis::LeftStickX), -axis(GamepadAxis::LeftStickY)));
     let south = GamepadButton::South;
-    // the sticks are the camera in the game, a cursor elsewhere or with LB held
-    let cursor = !mode.game || pressed(GamepadButton::LeftTrigger);
-    if mode.game {
+    let photo = kiosk.is_some_and(|k| k.photo.is_some());
+    // In photo mode both sticks always control the camera.
+    let cursor = !photo && (!mode.game || pressed(GamepadButton::LeftTrigger));
+    if mode.game || photo {
         if !cursor {
             view.pan = Vec2::new(left.x, -left.y);
         }
         view.look = deadzone(Vec2::new(axis(GamepadAxis::RightStickX), axis(GamepadAxis::RightStickY)));
         view.zoom = trigger(GamepadButton::RightTrigger2) - trigger(GamepadButton::LeftTrigger2);
+    }
+    if photo {
+        let direction = |up, down| f32::from(pressed(up)) - f32::from(pressed(down));
+        view.photo_adjust = Vec3::new(
+            direction(GamepadButton::DPadRight, GamepadButton::DPadLeft),
+            direction(GamepadButton::DPadUp, GamepadButton::DPadDown),
+            direction(GamepadButton::RightTrigger, GamepadButton::LeftTrigger),
+        );
+        view.photo_hide = just(south);
+        view.photo_reset = just(GamepadButton::West);
+    } else if mode.game {
         view.home = just(GamepadButton::RightTrigger);
         view.pause = just(GamepadButton::North);
         view.confirm = !cursor && pad.just_pressed(south);

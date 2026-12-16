@@ -20,6 +20,7 @@ pub mod flags;
 pub mod icons;
 pub mod lang;
 pub mod marks;
+mod photo;
 pub mod pins;
 pub mod screens;
 pub mod snap;
@@ -175,6 +176,7 @@ pub struct Kiosk {
     pub freecam: bool,
     /// «Ferma il mondo» (operator).
     pub frozen: bool,
+    pub photo: Option<photo::PhotoMode>,
     pub error: Option<String>,
 }
 
@@ -230,6 +232,7 @@ impl Kiosk {
             operator: false,
             freecam: false,
             frozen: false,
+            photo: None,
             menu: false,
             error: None,
         }
@@ -242,6 +245,10 @@ impl Kiosk {
         self.menu = false;
         self.debrief = false;
         self.clear_selection();
+    }
+
+    pub fn shows_marks(&self) -> bool {
+        self.photo.is_none() && matches!(self.phase, Phase::Tutorial | Phase::Gioco)
     }
 
     pub fn clear_selection(&mut self) {
@@ -509,6 +516,10 @@ pub fn retry(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRest
 
 /// The clock and the previews. Runs before the view systems.
 pub fn step(time: Res<Time>, mut kiosk: ResMut<Kiosk>, mut sim: ResMut<Sim>, mut restarted: MessageWriter<SimRestarted>, mut baseline_job: Local<Option<rocca::Game>>, mario: Res<crate::mario::Playground>) {
+    if kiosk.photo.is_some() {
+        sim.speed = 0.0;
+        return;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = &mut baseline_job;
     #[cfg(target_arch = "wasm32")]

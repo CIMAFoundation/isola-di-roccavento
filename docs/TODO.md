@@ -7,6 +7,7 @@ Va aggiornata a ogni iterazione, nello stesso commit del lavoro (vedi `CLAUDE.md
 **Prossimo checkpoint:** il bilanciamento (fase 2). Si parte dalla tabella qui sotto, poi decide l'utente. Le specifiche originali sono in `docs/00-SPECIFICHE.md`.
 
 ### Decisioni recenti
+- 2026-12-16 — **Modalità foto** con Ctrl+Maiusc+V e regolazione di ora, nuvole e foschia da gamepad. Comandi in `01-GIOCO.md`.
 - 2026-11-19 (utente: «leggi i feedback» di un giocatore sul web, poi «procedi sia su questo branch che su dev/main»): **interfaccia dopo il feedback di un giocatore**, su `fuoco-volumetrico`, `dev` e `main`.
   - **Livelli:** la dissolvenza dei tagli di camera della demo sul titolo (`cut_fade`) stava sopra tutta l'interfaccia e scuriva le Impostazioni «ogni tanto»: ora sta sotto, sulla scena. Il titolo non è più cliccabile, così non passa sopra le Impostazioni.
   - **Esc in pausa** riprende il mondo (vedi `01-GIOCO.md`, menu di gioco); **«Chiudi»** al posto di «Annulla» nel riquadro dell'evacuazione; **«Salta il tutorial»** nel fumetto solo nei passi con «Avanti».

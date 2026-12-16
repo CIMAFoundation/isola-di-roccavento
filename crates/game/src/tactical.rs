@@ -11,7 +11,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::pbr::{FogFalloff, DistanceFog};
 use bevy::prelude::*;
 
-use crate::kiosk::{Kiosk, Phase};
+use crate::kiosk::Kiosk;
 use crate::flat::FlatMaterial;
 use crate::forecast_zone::ZoneMaterial;
 use crate::materials::TerrainMaterial;
@@ -85,7 +85,7 @@ fn apply(
     mut tapes: ResMut<Assets<TapeMaterial>>,
 ) {
     if let (Some(kiosk), Some(sim)) = (kiosk, sim) {
-        let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+        let playing = kiosk.shows_marks();
         // Mario walks the island in full colour, paused or not
         let exploring = mario.is_some_and(|m| m.active);
         let want = if playing && sim.paused() && !exploring { 1.0 } else { 0.0 };

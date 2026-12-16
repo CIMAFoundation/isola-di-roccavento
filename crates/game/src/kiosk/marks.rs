@@ -13,7 +13,7 @@ use bevy::asset::RenderAssetUsages;
 use rocca::tutorial::Expect;
 use scenario::Pos;
 
-use super::{Kiosk, Phase, Selection};
+use super::{Kiosk, Selection};
 use crate::flat::FlatMaterial;
 use crate::reach_zone::{band_mesh, route_mesh, sparse_mesh, ReachMaterial, RouteMaterial};
 use crate::rings::{path_mesh, path_mesh_at, RING_LIFT_M};
@@ -266,7 +266,7 @@ pub fn update_hexes(
         }
         return;
     }
-    let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let playing = kiosk.shows_marks();
     let team = kiosk.dragging.map(|(t, _)| t).or(match kiosk.selection {
         Selection::Team(t) => Some(t),
         _ => None,
@@ -333,7 +333,7 @@ pub fn update_district_zone(
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<DistrictZoneMark>>,
 ) {
-    let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let playing = kiosk.shows_marks();
     let shown = match kiosk.selection {
         Selection::District(d) => Some(d),
         _ => kiosk.evac_hover.as_ref().map(|h| h.0),
@@ -372,7 +372,7 @@ pub fn update_orders(
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<OrderMark>>,
 ) {
-    let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let playing = kiosk.shows_marks();
     let mut key = (sim.time_s() / (2 * rocca::STEP_S)) as u64 ^ (playing as u64) << 63;
     let mut mix = |v: u64| key = key.wrapping_mul(0x100_0000_01b3) ^ v;
     if let Some(at) = area_hex(&kiosk, &sim) {
@@ -473,7 +473,7 @@ pub fn update_teams(
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<TeamMark>>,
 ) {
-    let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let playing = kiosk.shows_marks();
     let zones: Vec<(usize, Vec<rocca::Axial>)> = if playing {
         sim.teams.iter().enumerate().filter_map(|(t, team)| {
             Some((t, vec![team.hex?]))
@@ -528,7 +528,7 @@ pub fn update_closed(
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<ClosedMark>>,
 ) {
-    let playing = matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let playing = kiosk.shows_marks();
     let key = if playing { sim.generation / CLOSED_EVERY } else { u64::MAX - 1 };
     if key == assets.closed_key {
         return;

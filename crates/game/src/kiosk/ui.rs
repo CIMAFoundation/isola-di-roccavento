@@ -117,7 +117,9 @@ pub fn draw(
     logo: Option<Res<Logo>>,
     scenario_icons: Option<Res<ScenarioIcons>>,
     mario: Res<crate::mario::Playground>,
-    pad: Res<crate::pad::PadView>,
+    (pad, keys, day, dawn): (
+        Res<crate::pad::PadView>, Res<ButtonInput<KeyCode>>, Res<crate::sky::DayClock>, Res<crate::sky::Dawn>,
+    ),
     pads: Query<(), With<Gamepad>>,
     mut pad_mode: ResMut<crate::pad::PadMode>,
     auto: Option<Res<crate::adaptive::Adaptive>>,
@@ -140,6 +142,12 @@ pub fn draw(
             s.animation_time = 0.0;
             s.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(3.0, Color32::WHITE);
         });
+    }
+    let scene_hour = day.scene_hour(sim.time_s() as f32, &dawn);
+    if super::photo::draw(ctx, k, &keys, &pad, time.delta_secs(), pads.iter().next().is_some(), scene_hour) {
+        focus.pointer = ctx.is_pointer_over_egui() || ctx.egui_is_using_pointer();
+        focus.keyboard = ctx.egui_wants_keyboard_input();
+        return;
     }
     if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::F2)) {
         k.operator = !k.operator;
@@ -1458,7 +1466,7 @@ pub fn fps(
     mut filter: Local<(f32, f32, f32)>,
 ) {
     // not in a recording (`record`): its frame rate is the video's
-    if kiosk.phase != Phase::Intro || mario.active || crate::record::running() {
+    if kiosk.phase != Phase::Intro || kiosk.photo.is_some() || mario.active || crate::record::running() {
         return;
     }
     // Low-pass the frame time (about 1.5 s), not the FPS: a hitch then weighs

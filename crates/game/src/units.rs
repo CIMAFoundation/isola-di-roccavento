@@ -628,7 +628,8 @@ pub fn sync_orders(
     // `Suppression::generation` bumps every step, so gate on the orders
     // themselves: a marker set that is rebuilt 30 times a second would be a
     // mesh allocation per frame for no visible change.
-    let fingerprint = orders_fingerprint(&sim) ^ demo as u64;
+    let photo = kiosk.photo.is_some();
+    let fingerprint = orders_fingerprint(&sim) ^ demo as u64 ^ (photo as u64) << 1;
     if assets.orders_gen == fingerprint {
         return;
     }
@@ -637,6 +638,9 @@ pub fn sync_orders(
         commands.entity(e).despawn();
     }
 
+    if photo {
+        return;
+    }
     for u in &sim.crews.units {
         if !u.assignable() {
             continue;
