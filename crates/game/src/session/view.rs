@@ -1,5 +1,5 @@
-//! The kiosk camera: a miniature seen from above, never lost; and the click
-//! on the map that chooses a hex (`Kiosk::click`).
+//! The session camera: a miniature seen from above, never lost; and the click
+//! on the map that chooses a hex (`Session::click`).
 //!
 //! Drag to pan (Shift-drag or right-drag to turn), wheel or pinch to zoom,
 //! Home for the starting view. On a touch screen: one finger pans, two pinch,
@@ -15,7 +15,7 @@ use bevy::window::PrimaryWindow;
 
 use scenario::Pos;
 
-use super::{Kiosk, Phase, Subject};
+use super::{Session, Phase, Subject};
 use rocca::Game;
 use crate::camera::OrbitCamera;
 use crate::sim::Sim;
@@ -203,7 +203,7 @@ impl PhotoCamera {
 
 #[allow(clippy::too_many_arguments)]
 pub fn camera(
-    mut kiosk: ResMut<Kiosk>,
+    mut session: ResMut<Session>,
     sim: Res<Sim>,
     focus: Res<crate::ui::UiFocus>,
     padview: Res<crate::pad::PadView>,
@@ -242,7 +242,7 @@ pub fn camera(
     // The map is drawn left of the side bar, framed in what can be seen.
     if let Ok(w) = windows.single() {
         // the bar is in egui points: the interface's size (`display`) is between them and the window's pixels
-        let side = (kiosk.side_w * super::display::zoom() * w.scale_factor()).round() as u32;
+        let side = (session.side_w * super::display::zoom() * w.scale_factor()).round() as u32;
         let full = UVec2::new(w.physical_width(), w.physical_height());
         let size = UVec2::new(full.x.saturating_sub(side).max(1), full.y.max(1));
         if refit.0 != Some(size) {
@@ -253,7 +253,7 @@ pub fn camera(
                 let aspect = size.x as f32 / size.y.max(1) as f32;
                 orbit.distance *= old_aspect.min(1.0) / aspect.min(1.0);
                 *drag = Drag::default();
-                if kiosk.dragging.is_some() { kiosk.clear_selection(); }
+                if session.dragging.is_some() { session.clear_selection(); }
             }
             refit.0 = Some(size);
             refit.1 = 2;
@@ -261,7 +261,7 @@ pub fn camera(
         }
     }
     let camera = &*camera;
-    let photo = kiosk.photo.is_some();
+    let photo = session.photo.is_some();
     let home = home_focus(&sim);
     let mobile_web = cfg!(target_arch = "wasm32") && windows.single().is_ok_and(|w| w.width() < 1000.0 || w.height() < 600.0);
     let scene_pitch = if mobile_web { NADIR_PITCH } else { -0.80 };
@@ -286,13 +286,13 @@ pub fn camera(
     }
     // a click: pressed and released on the map, barely moved
     if buttons.just_released(MouseButton::Left) && drag.left && drag.moved < CLICK_PX && !shift {
-        kiosk.click = window.and_then(|w| crate::pick::cursor_ground(&sim.scn, camera, gt, w));
+        session.click = window.and_then(|w| crate::pick::cursor_ground(&sim.scn, camera, gt, w));
     }
     drag.left &= buttons.pressed(MouseButton::Left) && window.is_some_and(|w| w.focused);
     drag.right &= buttons.pressed(MouseButton::Right) && window.is_some_and(|w| w.focused);
     drag.middle &= buttons.pressed(MouseButton::Middle) && window.is_some_and(|w| w.focused);
 
-    if kiosk.photo.as_ref().is_some_and(|p| p.fly_camera) {
+    if session.photo.as_ref().is_some_and(|p| p.fly_camera) {
         let starting = !photo_camera.flying;
         if starting {
             photo_camera.start_flight(*tf.forward());
@@ -366,8 +366,8 @@ pub fn camera(
         || padview.active()
         || over_map && (scroll != 0.0 || pinch != 0.0 || rotation != 0.0);
     if touched {
-        kiosk.follow = false;
-        kiosk.shot = None;
+        session.follow = false;
+        session.shot = None;
     }
 
     let height = camera.logical_viewport_size().map_or(1000.0, |s| s.y);
@@ -451,7 +451,7 @@ pub fn camera(
         }
         for t in input.touches.iter_just_released() {
             if Some(t.id()) == drag.touch_id && !drag.multi && drag.touch_moved.max(t.distance().length()) < CLICK_PX && !focus.pointer {
-                kiosk.click = crate::pick::window_to_viewport(camera, t.position())
+                session.click = crate::pick::window_to_viewport(camera, t.position())
                     .and_then(|p| camera.viewport_to_world(gt, p).ok())
                     .and_then(|ray| crate::pick::ray_ground(&sim.scn, ray.origin, *ray.direction));
             }
@@ -463,22 +463,22 @@ pub fn camera(
         drag.pair = None;
         drag.tilt = None;
     }
-    if kiosk.zoom_steps != 0.0 {
-        orbit.distance *= (-kiosk.zoom_steps * 0.25).exp();
-        kiosk.zoom_steps = 0.0;
-        kiosk.follow = false;
-        kiosk.shot = None;
+    if session.zoom_steps != 0.0 {
+        orbit.distance *= (-session.zoom_steps * 0.25).exp();
+        session.zoom_steps = 0.0;
+        session.follow = false;
+        session.shot = None;
     }
     if over_map {
         orbit.yaw += rotation.to_radians();
         orbit.distance *= (-scroll.clamp(-6.0, 6.0) * 0.1 - pinch.clamp(-1.0, 1.0)).exp();
     }
-    if kiosk.dragging.is_some() && sim.paused() && kiosk.drag_pan != Vec2::ZERO {
-        kiosk.follow = false;
-        kiosk.shot = None;
+    if session.dragging.is_some() && sim.paused() && session.drag_pan != Vec2::ZERO {
+        session.follow = false;
+        session.shot = None;
         // Opposite to finger-panning: approaching the right edge reveals
         // ground to the right. Use real time so holding still keeps moving.
-        pan(&mut orbit, -kiosk.drag_pan * 280.0 * time.delta_secs().min(0.1), height);
+        pan(&mut orbit, -session.drag_pan * 280.0 * time.delta_secs().min(0.1), height);
     }
     // a new game: settle on the home framing once
     let game_key = (sim.case.name.clone(), sim.generation.min(1));
@@ -502,7 +502,7 @@ pub fn camera(
         if refit.1 == 0 {
             if let Some((yaw, d)) = fit_view(camera, &sim, home, scene_pitch) {
                 *home_view = Some((yaw, d));
-                if !photo && kiosk.phase == Phase::Intro {
+                if !photo && session.phase == Phase::Intro {
                     orbit.focus = home;
                     orbit.yaw = yaw;
                     orbit.pitch = scene_pitch;
@@ -512,7 +512,7 @@ pub fn camera(
         }
     }
     // the tutorial's flight to what the step is about
-    if let (Some(shot), Some((_, d))) = (kiosk.shot, *home_view) {
+    if let (Some(shot), Some((_, d))) = (session.shot, *home_view) {
         let dt = time.delta_secs().min(0.1);
         let goal = shot.at.map_or(home, |p| crate::frame::to_bevy(p, sim.scn.terrain.height_at(p)));
         let goal_d = (d * shot_zoom() * shot.zoom).clamp(MIN_DIST, MAX_DIST);
@@ -520,12 +520,12 @@ pub fn camera(
         orbit.focus = orbit.focus.lerp(goal, a);
         orbit.distance += (goal_d - orbit.distance) * a;
         if orbit.focus.distance(goal) < 8.0 && (orbit.distance / goal_d - 1.0).abs() < 0.02 {
-            kiosk.shot = None;
+            session.shot = None;
         }
     }
     // leaving the opening on a phone: back to the top-down framing, once; then
     // the player tilts and turns it as on a computer (2026-11-03)
-    let left_intro = std::mem::replace(&mut *was_intro, kiosk.phase == Phase::Intro) && kiosk.phase != Phase::Intro;
+    let left_intro = std::mem::replace(&mut *was_intro, session.phase == Phase::Intro) && session.phase != Phase::Intro;
     if mobile_web && left_intro {
         if let Some((_, d)) = *home_view {
             (orbit.focus, orbit.distance) = mobile_opening(camera, &sim, home, d);
@@ -539,7 +539,7 @@ pub fn camera(
     // The opening sequence (user, 2026-10-30): flying in from far out at sea,
     // low, facing the sunrise, fast and then slower, as a plane coming in, to
     // the island's wide shot; then the director.
-    if let (false, Some(t), Some((_, d)), Phase::Intro) = (photo, kiosk.opening, *home_view, kiosk.phase) {
+    if let (false, Some(t), Some((_, d)), Phase::Intro) = (photo, session.opening, *home_view, session.phase) {
         let x = super::screens::opening_descent(t);
         orbit.focus = home;
         orbit.yaw = crate::sky::dawn_yaw() + 0.2 * (1.0 - x);
@@ -549,24 +549,24 @@ pub fn camera(
         orbit.pitch = -0.03 + (INTRO_WIDE_PITCH + 0.03) * tip * tip * (3.0 - 2.0 * tip);
         orbit.distance = d * (0.8 + 4.0 * (1.0 - x));
         *tracked = None;
-        kiosk.cut = None;
-        kiosk.after_opening = 0.0;
+        session.cut = None;
+        session.after_opening = 0.0;
     }
-    if !photo && kiosk.phase == Phase::Intro && !kiosk.frozen && !kiosk.freecam && kiosk.opening.is_none() {
+    if !photo && session.phase == Phase::Intro && !session.frozen && !session.freecam && session.opening.is_none() {
         // just after the opening the director takes the camera over gently
-        kiosk.after_opening = (kiosk.after_opening + time.delta_secs().min(0.1)).min(1e6);
-        let soft = super::screens::handoff(kiosk.after_opening);
+        session.after_opening = (session.after_opening + time.delta_secs().min(0.1)).min(1e6);
+        let soft = super::screens::handoff(session.after_opening);
         // and no cut to black while it does
         if soft < 1.0 {
-            kiosk.cut = None;
-            kiosk.fade = 0.0;
+            session.cut = None;
+            session.fade = 0.0;
         }
         if let Some((yaw0, d)) = *home_view {
-            let n = super::demo_shot(kiosk.demo_t);
+            let n = super::demo_shot(session.demo_t);
             let sites = scenic_sites(&sim);
-            if kiosk.demo_pick.0 != n {
-                let pick = pick_shot(&sim, sites, n, kiosk.demo_pick.1);
-                kiosk.demo_pick = (n, pick);
+            if session.demo_pick.0 != n {
+                let pick = pick_shot(&sim, sites, n, session.demo_pick.1);
+                session.demo_pick = (n, pick);
             }
             let on = |p: Pos| crate::frame::to_bevy(p, sim.scn.terrain.height_at(p));
             let front = fire_extent(&sim);
@@ -574,7 +574,7 @@ pub fn camera(
                 Some((mid, span)) => (Vec3::new(mid.x, orbit.focus.y, mid.y), (span * 2.2).clamp(d * 0.4, d * 0.8), INTRO_WIDE_PITCH, 0.0),
                 None => (home, d * 0.8, INTRO_WIDE_PITCH, 0.0),
             };
-            let (goal, dist, pitch, sway) = match kiosk.demo_pick.1 {
+            let (goal, dist, pitch, sway) = match session.demo_pick.1 {
                 Subject::Front => match front {
                     Some((mid, _)) => (Vec3::new(mid.x, orbit.focus.y, mid.y), d * 0.2, -0.30, 0.9),
                     None => wide(front),
@@ -589,7 +589,7 @@ pub fn camera(
                 _ => wide(front),
             };
             // the scenic places lie beyond the usual pan: out at sea, on the headlands
-            let reach = if matches!(kiosk.demo_pick.1, Subject::Scenic(_)) { SCENIC_RADIUS_M } else { PAN_RADIUS_M };
+            let reach = if matches!(session.demo_pick.1, Subject::Scenic(_)) { SCENIC_RADIUS_M } else { PAN_RADIUS_M };
             let off = Vec2::new(goal.x - home.x, goal.z - home.z).clamp_length_max(reach);
             let goal = Vec3::new(home.x + off.x, goal.y, home.z + off.y);
             // the goal itself is smoothed (a crew moves in jumps), then the
@@ -598,15 +598,15 @@ pub fn camera(
             let (g, gd) = tracked.get_or_insert((Vec2::new(goal.x, goal.z), dist));
             // a new subject far from where the camera is (or much nearer or
             // wider) is a cut, not a flight: fade out, jump, fade in
-            if kiosk.demo_pick.1 != kiosk.cut_subject {
-                kiosk.cut_subject = kiosk.demo_pick.1;
+            if session.demo_pick.1 != session.cut_subject {
+                session.cut_subject = session.demo_pick.1;
                 let far = Vec2::new(goal.x - orbit.focus.x, goal.z - orbit.focus.z).length() > CUT_M || !(0.4..2.5).contains(&(dist / orbit.distance));
-                if far && kiosk.cut.is_none() && kiosk.demo_t > 1.0 && soft >= 1.0 {
-                    kiosk.cut = Some((0.0, false));
+                if far && session.cut.is_none() && session.demo_t > 1.0 && soft >= 1.0 {
+                    session.cut = Some((0.0, false));
                 }
             }
             let mut hold = false;
-            if let Some((t, jumped)) = kiosk.cut {
+            if let Some((t, jumped)) = session.cut {
                 let t = t + dt;
                 hold = t < CUT_OUT_S;
                 let jump = !jumped && !hold;
@@ -618,10 +618,10 @@ pub fn camera(
                     orbit.yaw = yaw0 + sway * 0.5;
                     orbit.pitch = pitch;
                 }
-                kiosk.fade = if hold { t / CUT_OUT_S } else { 1.0 - (t - CUT_OUT_S) / CUT_IN_S };
-                kiosk.cut = (t < CUT_OUT_S + CUT_IN_S).then_some((t, jumped || jump));
-                if kiosk.cut.is_none() {
-                    kiosk.fade = 0.0;
+                session.fade = if hold { t / CUT_OUT_S } else { 1.0 - (t - CUT_OUT_S) / CUT_IN_S };
+                session.cut = (t < CUT_OUT_S + CUT_IN_S).then_some((t, jumped || jump));
+                if session.cut.is_none() {
+                    session.fade = 0.0;
                 }
             }
             let s = 1.0 - (-0.9 * dt).exp();
@@ -636,18 +636,18 @@ pub fn camera(
             // picture is never still
             // like a helicopter circling: the heading keeps turning, slowly,
             // around the shot's own, and the pitch breathes a little
-            let yaw = yaw0 + sway * 0.5 + 0.5 * (kiosk.demo_t * 0.12).sin();
+            let yaw = yaw0 + sway * 0.5 + 0.5 * (session.demo_t * 0.12).sin();
             orbit.yaw += (yaw - orbit.yaw) * (1.0 - (-0.35 * dt).exp()) * soft;
-            let pitch = pitch + 0.03 * (kiosk.demo_t * 0.23).sin();
+            let pitch = pitch + 0.03 * (session.demo_t * 0.23).sin();
             orbit.pitch += (pitch - orbit.pitch) * a;
         }
     }
-    if kiosk.phase != Phase::Intro || kiosk.frozen || kiosk.freecam {
-        kiosk.cut = None;
-        kiosk.fade = 0.0;
+    if session.phase != Phase::Intro || session.frozen || session.freecam {
+        session.cut = None;
+        session.fade = 0.0;
     }
     // the fire runs: follow it, slowly
-    if !photo && kiosk.follow && kiosk.shot.is_none() && matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco) {
+    if !photo && session.follow && session.shot.is_none() && matches!(session.phase, Phase::Tutorial | Phase::Gioco) {
         if let (Some((_, d)), Some((mid, span))) = (*home_view, fire_extent(&sim)) {
             let dt = time.delta_secs().min(0.1);
             let (t_mid, t_span) = tracked.get_or_insert((mid, span));
@@ -662,11 +662,11 @@ pub fn camera(
         }
     }
     if input.keys.just_pressed(KeyCode::Home) {
-        kiosk.reset_view = true;
+        session.reset_view = true;
     }
-    if kiosk.reset_view {
-        kiosk.reset_view = false;
-        kiosk.follow = false;
+    if session.reset_view {
+        session.reset_view = false;
+        session.follow = false;
         if let Some((yaw, d)) = *home_view {
             orbit.focus = home;
             orbit.yaw = yaw;
@@ -680,15 +680,15 @@ pub fn camera(
     } else {
         orbit.yaw = orbit.yaw.clamp(-MAX_YAW, MAX_YAW);
     }
-    let freecam = photo || kiosk.freecam && kiosk.phase == Phase::Intro;
+    let freecam = photo || session.freecam && session.phase == Phase::Intro;
     // the opening looks level at the sunrise; the director's shots stay lower
     let max_pitch = if photo_camera.floating_orbit {
         -NADIR_PITCH
     } else if photo {
         0.0
-    } else if kiosk.opening.is_some() {
+    } else if session.opening.is_some() {
         -0.01
-    } else if kiosk.phase == Phase::Intro && !kiosk.frozen && !freecam {
+    } else if session.phase == Phase::Intro && !session.frozen && !freecam {
         INTRO_MAX_PITCH
     } else {
         MAX_PITCH
@@ -725,7 +725,7 @@ pub fn camera(
     let dt = time.delta_secs().min(0.1);
     let (fy, _) = area(crate::frame::to_world(orbit.focus), 300.0);
     let (sf, sg) = *smooth_h.get_or_insert((fy, 0.0));
-    let sf = if kiosk.phase == Phase::Intro && !kiosk.frozen && !freecam {
+    let sf = if session.phase == Phase::Intro && !session.frozen && !freecam {
         sf + (fy - sf) * (1.0 - (-1.0 * dt).exp())
     } else {
         terrain.height_at(crate::frame::to_world(orbit.focus))
@@ -766,8 +766,8 @@ pub fn camera(
     // `snap::hold` places it: before and after pictures of two builds at the
     // same framing
     if let Some((p, distance, yaw, pitch)) = crate::playtest::camera() {
-        kiosk.cut = None;
-        kiosk.fade = 0.0;
+        session.cut = None;
+        session.fade = 0.0;
         orbit.focus = crate::frame::to_bevy(p, terrain.height_at(p));
         (orbit.distance, orbit.yaw, orbit.pitch) = (distance.max(20.0), yaw, pitch.clamp(-1.553, -0.05));
         let dir = Vec3::new(orbit.yaw.sin() * orbit.pitch.cos(), -orbit.pitch.sin(), orbit.yaw.cos() * orbit.pitch.cos());
@@ -910,14 +910,14 @@ const SIGHT_EVERY: usize = 5;
 
 fn shot_zoom() -> f32 {
     static Z: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-    *Z.get_or_init(|| std::env::var("KIOSK_SHOT_ZOOM").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0))
+    *Z.get_or_init(|| std::env::var("ROCCA_SHOT_ZOOM").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0))
 }
 
-/// `KIOSK_SHOT_FOCUS=x,y` (world metres) for close-ups of a particular place.
+/// `ROCCA_SHOT_FOCUS=x,y` (world metres) for close-ups of a particular place.
 fn shot_focus() -> Option<(f32, f32)> {
     static F: std::sync::OnceLock<Option<(f32, f32)>> = std::sync::OnceLock::new();
     *F.get_or_init(|| {
-        let v = std::env::var("KIOSK_SHOT_FOCUS").ok()?;
+        let v = std::env::var("ROCCA_SHOT_FOCUS").ok()?;
         let (a, b) = v.split_once(',')?;
         Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
     })
@@ -933,11 +933,11 @@ const CURTAIN_LAYER: usize = 27;
 /// which sets the clear colour every frame.
 pub fn curtain(
     mut commands: Commands,
-    kiosk: Option<Res<Kiosk>>,
+    session: Option<Res<Session>>,
     cams: Query<(Entity, Has<bevy::camera::visibility::RenderLayers>), With<crate::camera::OrbitCamera>>,
     mut clear: ResMut<ClearColor>,
 ) {
-    let shut = kiosk.is_some_and(|k| {
+    let shut = session.is_some_and(|k| {
         k.photo.is_none() && k.phase == Phase::Intro && k.opening.is_some_and(|t| t < super::screens::ISLAND_S)
     });
     for (e, layered) in &cams {

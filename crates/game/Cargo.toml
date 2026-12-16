@@ -3,7 +3,7 @@ name = "game"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The wildfire kiosk demo: Bevy front end"
+description = "The wildfire game: Bevy front end"
 
 [features]
 # Mario (docs/MARIO.md) needs libsm64, a C build: the desktop CI builds leave it out.

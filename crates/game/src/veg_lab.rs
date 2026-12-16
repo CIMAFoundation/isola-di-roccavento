@@ -1,4 +1,4 @@
-//! The plants' fire, plant by plant (user, 2026-11-01): `KIOSK_PIANTE=1`
+//! The plants' fire, plant by plant (user, 2026-11-01): `ROCCA_PIANTE=1`
 //! opens a scene of its own instead of the game. Every variety stands in a
 //! row; along the row the same plant catches a few seconds after its left
 //! neighbour, so one picture shows the stages of its fire side by side, and
@@ -10,11 +10,11 @@
 //! the panel sets the clock, plays it, picks the row to look at and the
 //! spacing of the columns.
 //!
-//! `KIOSK_PIANTE_SNAP=<file.png>` saves one picture, with the window hidden,
-//! and quits; `KIOSK_PIANTE_T` (seconds after the first column caught),
-//! `KIOSK_PIANTE_ROW` (a variety or a species), `KIOSK_PIANTE_STEP` and
-//! `KIOSK_PIANTE_DIST` (the camera distance, times the usual) choose it;
-//! `KIOSK_PIANTE_TONEMAP` the tone mapper (`TONEMAPS`).
+//! `ROCCA_PIANTE_SNAP=<file.png>` saves one picture, with the window hidden,
+//! and quits; `ROCCA_PIANTE_T` (seconds after the first column caught),
+//! `ROCCA_PIANTE_ROW` (a variety or a species), `ROCCA_PIANTE_STEP` and
+//! `ROCCA_PIANTE_DIST` (the camera distance, times the usual) choose it;
+//! `ROCCA_PIANTE_TONEMAP` the tone mapper (`TONEMAPS`).
 
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
@@ -43,7 +43,7 @@ const FIRST_S: f32 = 100.0;
 
 /// Whether the lab was asked for instead of the game.
 pub fn wanted() -> bool {
-    std::env::var_os("KIOSK_PIANTE").is_some() || std::env::var_os("KIOSK_PIANTE_SNAP").is_some()
+    std::env::var_os("ROCCA_PIANTE").is_some() || std::env::var_os("ROCCA_PIANTE_SNAP").is_some()
 }
 
 /// Every variety, species by species, and how big it stands (width, height):
@@ -83,9 +83,9 @@ struct Lab {
     feet: Vec<[Vec3; COLUMNS]>,
     /// The camera's tone mapper (the game's is AcesFitted), to compare.
     tonemap: usize,
-    /// Frames left before the picture (`KIOSK_PIANTE_SNAP`), and the image
+    /// Frames left before the picture (`ROCCA_PIANTE_SNAP`), and the image
     /// the camera draws into meanwhile (a hidden window's screenshot comes
-    /// out black, as in `kiosk::snap`; the panel and labels are left out).
+    /// out black, as in `session::snap`; the panel and labels are left out).
     snap: Option<(String, u32)>,
     snap_target: Handle<Image>,
 }
@@ -152,14 +152,14 @@ struct LabCamera {
 }
 
 pub fn run() -> anyhow::Result<()> {
-    let snap = std::env::var("KIOSK_PIANTE_SNAP").ok();
+    let snap = std::env::var("ROCCA_PIANTE_SNAP").ok();
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Isola di Roccavento: piante in fiamme".into(),
             resolution: WindowResolution::new(1600, 1000),
             present_mode: PresentMode::AutoVsync,
-            // a picture is taken without showing anything (as `KIOSK_SNAP`)
+            // a picture is taken without showing anything (as `ROCCA_SNAP`)
             visible: snap.is_none(),
             focused: snap.is_none(),
             ..default()
@@ -204,16 +204,16 @@ fn setup(
         })
         .collect();
 
-    let wanted_row = std::env::var("KIOSK_PIANTE_ROW").ok();
+    let wanted_row = std::env::var("ROCCA_PIANTE_ROW").ok();
     let row = wanted_row
         .and_then(|w| rows.iter().position(|(species, name, _)| *name == w || *species == w))
         .unwrap_or(0);
     let mut lab = Lab {
         // from a plant about to catch to one burnt out
-        clock: env_f32("KIOSK_PIANTE_T").unwrap_or(-10.0),
-        playing: std::env::var_os("KIOSK_PIANTE_SNAP").is_none(),
+        clock: env_f32("ROCCA_PIANTE_T").unwrap_or(-10.0),
+        playing: std::env::var_os("ROCCA_PIANTE_SNAP").is_none(),
         speed: 20.0,
-        step: env_f32("KIOSK_PIANTE_STEP").unwrap_or(40.0).max(1.0),
+        step: env_f32("ROCCA_PIANTE_STEP").unwrap_or(40.0).max(1.0),
         step_drawn: 0.0,
         row,
         alone: true,
@@ -221,9 +221,9 @@ fn setup(
         scene_drawn: Some((row, true)),
         rows,
         feet,
-        snap: std::env::var("KIOSK_PIANTE_SNAP").ok().map(|f| (f, 90)),
+        snap: std::env::var("ROCCA_PIANTE_SNAP").ok().map(|f| (f, 90)),
         snap_target: Handle::default(),
-        tonemap: std::env::var("KIOSK_PIANTE_TONEMAP")
+        tonemap: std::env::var("ROCCA_PIANTE_TONEMAP")
             .ok()
             .and_then(|w| TONEMAPS.iter().position(|(name, _)| name.eq_ignore_ascii_case(&w)))
             .unwrap_or(0),
@@ -256,10 +256,10 @@ fn setup(
         LabCamera { focus: Vec3::ZERO, yaw: 0.0, pitch: 0.22, distance: 120.0 },
     ));
     let mut gallery = None;
-    // `KIOSK_PIANTE_HI=1`: the full-resolution models (`hi_trees`), every
+    // `ROCCA_PIANTE_HI=1`: the full-resolution models (`hi_trees`), every
     // `.glb` under `BEVY_ASSET_ROOT/assets/`, in a row of their own south of
     // the plants, as modelled; the camera starts on them (2026-11-04)
-    if std::env::var("KIOSK_PIANTE_HI").is_ok_and(|v| v == "1") {
+    if std::env::var("ROCCA_PIANTE_HI").is_ok_and(|v| v == "1") {
         let root = std::env::var("BEVY_ASSET_ROOT").map(std::path::PathBuf::from).unwrap_or_default().join("assets");
         let mut files: Vec<String> = std::fs::read_dir(&root)
             .map(|d| d.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| n.ends_with(".glb")).collect())
@@ -342,7 +342,7 @@ fn camera(
         // the row seen from the front, its eight plants across the picture
         cam.focus = (lab.foot(r, 0) + lab.foot(r, COLUMNS - 1)) * 0.5 + Vec3::Y * lab.rows[r].2.y * 0.4;
         cam.distance = ((COLUMNS - 1) as f32 * col_m(lab.rows[r].2) * 0.95 + lab.rows[r].2.y * 1.8)
-            * env_f32("KIOSK_PIANTE_DIST").unwrap_or(1.0);
+            * env_f32("ROCCA_PIANTE_DIST").unwrap_or(1.0);
         cam.yaw = 0.0;
         cam.pitch = 0.22;
     }
@@ -427,7 +427,7 @@ fn panel(mut contexts: EguiContexts, mut lab: ResMut<Lab>, mut cams: Query<(&Cam
     }
 }
 
-/// `KIOSK_PIANTE_SNAP`: one picture once the shaders are ready, then quit.
+/// `ROCCA_PIANTE_SNAP`: one picture once the shaders are ready, then quit.
 fn snap_when_ready(mut commands: Commands, mut lab: ResMut<Lab>, mut exit: MessageWriter<AppExit>, mut done: Local<u32>) {
     let target = lab.snap_target.clone();
     let Some((file, frames)) = &mut lab.snap else { return };

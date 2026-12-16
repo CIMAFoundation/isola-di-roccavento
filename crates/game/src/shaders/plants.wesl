@@ -130,7 +130,7 @@ struct Burnt {
 // `prog`: 0 when the climb reaches the point, 1 when its leaves are gone;
 // `after`: 0 then, 1 when the plant turns to charcoal.
 //
-// 2026-11-01, the middle of the fire as reviewed on main (`KIOSK_PIANTE`):
+// 2026-11-01, the middle of the fire as reviewed on main (`ROCCA_PIANTE`):
 // the leaves darken under the flames, the flames are a narrow band in
 // tongues that rise and flicker, and behind them the char keeps red veins;
 // a broad hot band on a sunlit crown read as pastel salmon.

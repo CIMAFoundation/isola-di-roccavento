@@ -1,6 +1,6 @@
-//! `KIOSK_SNAP`: screenshots of arbitrary game states, without playing.
+//! `ROCCA_SNAP`: screenshots of arbitrary game states, without playing.
 //!
-//! `KIOSK_SNAP=<dir>` names the output folder; `KIOSK_SNAP_SPEC` lists the
+//! `ROCCA_SNAP=<dir>` names the output folder; `ROCCA_SNAP_SPEC` lists the
 //! states, separated by `;`. Each state is `key=value` pairs separated by `,`:
 //!
 //! | key      | meaning                                                              |
@@ -37,7 +37,7 @@
 //! the game's clock: a recording at a fixed step films the same path on any
 //! machine, frame after frame, as a player's drag would show it.
 //!
-//! `KIOSK_SNAP_BENCH=<s>` also measures each state before its picture: the
+//! `ROCCA_SNAP_BENCH=<s>` also measures each state before its picture: the
 //! frame times over `<s>` real seconds (vsync off), printed as `bench:` lines.
 //!
 //! The game is that of the phase (the tutorial's fire or the played one).
@@ -45,7 +45,7 @@
 //! fire restarts it. The world is frozen at the shot. Example:
 //!
 //! ```text
-//! KIOSK_SNAP=/tmp/snaps KIOSK_SNAP_SPEC='name=a,phase=intro;name=b,t=20,pause=1,team=0,hex=5300:4600' cargo run -p game --release
+//! ROCCA_SNAP=/tmp/snaps ROCCA_SNAP_SPEC='name=a,phase=intro;name=b,t=20,pause=1,team=0,hex=5300:4600' cargo run -p game --release
 //! ```
 
 use bevy::app::AppExit;
@@ -54,7 +54,7 @@ use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::window::PrimaryWindow;
 use scenario::Pos;
 
-use super::{Kiosk, Phase, Selection};
+use super::{Session, Phase, Selection};
 use crate::camera::OrbitCamera;
 use crate::sim::{Sim, SimRestarted};
 
@@ -176,7 +176,7 @@ fn parse(spec: &str) -> Vec<State> {
 }
 
 /// Since Bevy 0.20 the screenshot of a hidden window comes out black (seen on
-/// macOS): with `KIOSK_SNAP` the game camera draws into an image of the
+/// macOS): with `ROCCA_SNAP` the game camera draws into an image of the
 /// window's size instead, and that image is what gets saved.
 #[derive(Resource)]
 pub struct SnapTarget(pub Handle<Image>);
@@ -208,7 +208,7 @@ pub fn redirect_camera(
 }
 
 pub fn active() -> bool {
-    std::env::var_os("KIOSK_SNAP").is_some()
+    std::env::var_os("ROCCA_SNAP").is_some()
 }
 
 /// Frames the CPU may queue ahead of the GPU, as with a swap chain (Bevy's
@@ -270,13 +270,13 @@ pub struct Progress {
     base: Option<(Vec3, f32, f32)>,
 }
 
-/// `KIOSK_SNAP_BENCH`: the seconds each state is measured for.
+/// `ROCCA_SNAP_BENCH`: the seconds each state is measured for.
 pub fn bench_s() -> Option<f32> {
-    std::env::var("KIOSK_SNAP_BENCH").ok()?.parse().ok()
+    std::env::var("ROCCA_SNAP_BENCH").ok()?.parse().ok()
 }
 
 /// Bring the game to the state.
-fn apply(st: &State, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) -> Option<(Vec3, Option<f32>, Option<f32>, Option<f32>)> {
+fn apply(st: &State, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) -> Option<(Vec3, Option<f32>, Option<f32>, Option<f32>)> {
     let phase = match st.phase.as_str() {
         "intro" | "title" => Phase::Intro,
         "tutorial" => Phase::Tutorial,
@@ -397,7 +397,7 @@ fn apply(st: &State, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter
 pub fn drive(
     time: Res<Time>,
     real: Res<Time<Real>>,
-    mut kiosk: ResMut<Kiosk>,
+    mut session: ResMut<Session>,
     mut sim: ResMut<Sim>,
     mut orbit: Query<&mut OrbitCamera>,
     windows: Query<Entity, With<PrimaryWindow>>,
@@ -412,13 +412,13 @@ pub fn drive(
     mut rec: ResMut<crate::record::Recorder>,
     mut p: Local<Progress>,
 ) {
-    let Ok(dir) = std::env::var("KIOSK_SNAP") else { return };
+    let Ok(dir) = std::env::var("ROCCA_SNAP") else { return };
     let Ok(window) = windows.single() else { return };
     if p.states.is_none() {
-        let spec = std::env::var("KIOSK_SNAP_SPEC").unwrap_or_else(|_| "name=snap0".into());
+        let spec = std::env::var("ROCCA_SNAP_SPEC").unwrap_or_else(|_| "name=snap0".into());
         p.states = Some(parse(&spec));
         let _ = std::fs::create_dir_all(&dir);
-        eprintln!("snap: cases {:?}", kiosk.territory.cases.iter().map(|c| c.name.as_str()).collect::<Vec<_>>());
+        eprintln!("snap: cases {:?}", session.territory.cases.iter().map(|c| c.name.as_str()).collect::<Vec<_>>());
         eprintln!("snap: districts {:?}", sim.districts.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
     }
     let dt = time.delta_secs();
@@ -430,7 +430,7 @@ pub fn drive(
         return;
     };
     if !p.applied {
-        p.goal = apply(&st, &mut kiosk, &mut sim, &mut restarted);
+        p.goal = apply(&st, &mut session, &mut sim, &mut restarted);
         p.applied = true;
         p.waited = 0.0;
         p.base = None;
@@ -468,7 +468,7 @@ pub fn drive(
     } else {
         *view = SnapView::default();
     }
-    let ready = (st.phase != "fine" || kiosk.baseline().is_some())
+    let ready = (st.phase != "fine" || session.baseline().is_some())
         && (!st.mario || mario.snapshot_ready())
         && !hi_trees_pending();
     if let Some(b) = bench_s().filter(|_| p.waited > SETTLE_S && ready) {
@@ -496,12 +496,12 @@ pub fn drive(
             let (rm, rp, rx) = stat(&mut c.render.lock().unwrap());
             eprintln!("bench: {:<14} gpu {gm:5.2} ms (p95 {gp:5.2}, max {gx:5.1})  render thread {rm:5.2} ms (p95 {rp:5.2}, max {rx:5.1}, graph {em:5.2})  main {cm:5.2} ms (p95 {cp:5.2}, max {cx:5.1})", st.name);
             // The end of the fire's volume passes after their stamp
-            // (`bench::PassStamps`, `KIOSK_VOL_STAMP` for which pass). Not
+            // (`bench::PassStamps`, `ROCCA_VOL_STAMP` for which pass). Not
             // what they cost: here the stamp falls inside the main pass,
             // whose shading is still under way (in the fire lab, with next
             // to no scene, it is their cost). Two runs of one view differ by
             // what changed in the volumes: a pass more, a march of one step
-            // (`KIOSK_VOL_SET=passi=1`).
+            // (`ROCCA_VOL_SET=passi=1`).
             let (vm, vp, vx) = stat(&mut c.volume.lock().unwrap());
             if vx > 0.0 {
                 eprintln!("bench: {:<14} volumi {vm:5.2} ms (p95 {vp:5.2}, max {vx:5.1}; differences only)", st.name);
@@ -540,7 +540,7 @@ pub fn drive(
     }
 }
 
-/// Runs after the kiosk camera: puts the camera exactly where the state asks.
+/// Runs after the session camera: puts the camera exactly where the state asks.
 pub fn hold(view: Res<SnapView>, sim: Res<Sim>, mut cam: Query<(&mut OrbitCamera, &mut Transform, Option<&mut bevy::post_process::dof::DepthOfField>)>) {
     if !active() || (view.focus.is_none() && view.dist.is_none() && view.yaw.is_none() && view.pitch.is_none()) {
         return;

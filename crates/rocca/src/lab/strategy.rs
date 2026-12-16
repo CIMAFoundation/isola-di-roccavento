@@ -3,7 +3,7 @@
 //! A policy plays the part of the player. At the opening pause and at each
 //! review it looks at the game (read-only) and says where each team should
 //! be, as a point; the runner turns the point into the nearest hex the team
-//! can actually reach, exactly as the kiosk does, and skips teams already
+//! can actually reach, exactly as the session does, and skips teams already
 //! there. Nothing here touches the simulation.
 
 use anyhow::{bail, Result};

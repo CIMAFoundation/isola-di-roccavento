@@ -246,13 +246,13 @@ pub fn dawn_yaw() -> f32 {
 
 /// Dawn on the title screen, the game's clock in the game; `ROCCA_START_HOUR`
 /// (a screenshot of another hour) keeps its own.
-fn follow_opening(kiosk: Option<Res<crate::kiosk::Kiosk>>, time: Res<Time>, mut dawn: ResMut<Dawn>) {
-    if kiosk.as_ref().is_some_and(|k| k.photo.is_some()) {
+fn follow_opening(session: Option<Res<crate::session::Session>>, time: Res<Time>, mut dawn: ResMut<Dawn>) {
+    if session.as_ref().is_some_and(|k| k.photo.is_some()) {
         return;
     }
-    let want = kiosk.is_some_and(|k| k.phase == crate::kiosk::Phase::Intro && !k.freecam) && std::env::var_os("ROCCA_START_HOUR").is_none();
+    let want = session.is_some_and(|k| k.phase == crate::session::Phase::Intro && !k.freecam) && std::env::var_os("ROCCA_START_HOUR").is_none();
     let want = if want { 1.0 } else { 0.0 };
-    if crate::kiosk::snap::active() {
+    if crate::session::snap::active() {
         dawn.0 = want;
         return;
     }
@@ -529,7 +529,7 @@ pub fn update_sky(
     time: Res<Time>,
     tactical: Option<Res<crate::tactical::Tactical>>,
     mut cloud_offset: Local<Vec2>,
-    kiosk: Option<Res<crate::kiosk::Kiosk>>,
+    session: Option<Res<crate::session::Session>>,
 ) {
     // The layer is carried by the wind the sea reads, and integrated, so a
     // wind shift turns the drift without making the clouds jump. Real time,
@@ -537,7 +537,7 @@ pub fn update_sky(
     let (drift, wind) = crate::sea::wind_drift(&sim);
     *cloud_offset += drift * wind * CLOUD_SPEED_FACTOR * time.delta_secs();
 
-    let photo = kiosk.as_ref().and_then(|k| k.photo.as_ref());
+    let photo = session.as_ref().and_then(|k| k.photo.as_ref());
     let photo_hour = photo.and_then(|p| p.hour);
     let hour = photo_hour.unwrap_or_else(|| day.scene_hour(sim.time_s() as f32, &dawn));
     let (el, az) = solar_position(hour);

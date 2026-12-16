@@ -1,5 +1,5 @@
 //! One game: the single simulation and gameplay authority, stepped by the
-//! headless runner, the tests and the kiosk alike (docs/01-GIOCO.md).
+//! headless runner, the tests and the session alike (docs/01-GIOCO.md).
 //!
 //! Order of a step, every [`STEP_S`] simulated seconds: wind, fire, teams,
 //! protection of the homes near the teams, evacuation, bookkeeping. The

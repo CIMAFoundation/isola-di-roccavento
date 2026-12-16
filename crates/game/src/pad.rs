@@ -7,7 +7,7 @@
 //! a team chosen in the pause the aim is the
 //! centre of the screen, moved with the camera, and A sends the team there;
 //! with a district chosen A (or X) evacuates it. Y stops and starts the world, B is
-//! Esc. These are only recorded in [`PadView`]; `kiosk::ui` turns them into
+//! Esc. These are only recorded in [`PadView`]; `session::ui` turns them into
 //! the same calls the mouse makes.
 //!
 //! Holding LB, and everywhere outside the game (buttons, the operator menu),
@@ -27,8 +27,8 @@ use crate::mario::Playground;
 const CURSOR_SPEED: f32 = 1100.0;
 const DEADZONE: f32 = 0.18;
 
-/// What the pad asks of the game this frame, read by `kiosk::view::camera`
-/// and `kiosk::ui`.
+/// What the pad asks of the game this frame, read by `session::view::camera`
+/// and `session::ui`.
 #[derive(Resource, Default)]
 pub struct PadView {
     /// Left stick, +y is up on the screen.
@@ -58,7 +58,7 @@ pub struct PadView {
     pub photo_start: bool,
 }
 
-/// Set by `kiosk::ui`: `game` is the map with its list (the sticks are the
+/// Set by `session::ui`: `game` is the map with its list (the sticks are the
 /// camera).
 #[derive(Resource, Default)]
 pub struct PadMode {
@@ -96,7 +96,7 @@ fn deadzone(v: Vec2) -> Vec2 {
 fn virtual_mouse(
     pads: Query<&Gamepad>,
     mario: Res<Playground>,
-    kiosk: Option<Res<crate::kiosk::Kiosk>>,
+    session: Option<Res<crate::session::Session>>,
     mode: Res<PadMode>,
     mut held: Local<bool>,
     time: Res<Time>,
@@ -118,7 +118,7 @@ fn virtual_mouse(
 
     let left = deadzone(Vec2::new(axis(GamepadAxis::LeftStickX), -axis(GamepadAxis::LeftStickY)));
     let south = GamepadButton::South;
-    let photo = kiosk.is_some_and(|k| k.photo.is_some());
+    let photo = session.is_some_and(|k| k.photo.is_some());
     // In photo mode both sticks always control the camera.
     let cursor = !photo && (!mode.game || pressed(GamepadButton::LeftTrigger));
     if mode.game || photo {

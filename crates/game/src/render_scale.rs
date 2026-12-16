@@ -2,7 +2,7 @@
 //! of the screen's resolution ([`Graphics::render_scale`], per side) and
 //! scaled up before the post effects, so the interface, its text and the
 //! effects stay at full resolution while the GPU colours fewer pixels.
-//! `adaptive` moves the share with the frame time; `KIOSK_GFX` / `?gfx=`
+//! `adaptive` moves the share with the frame time; `ROCCA_GFX` / `?gfx=`
 //! `scale=0.5` fixes it.
 //!
 //! Bevy draws the main pass (prepass, opaque, transparent) into the top-left
@@ -82,11 +82,11 @@ fn aim(
     gfx: Res<crate::quality::Graphics>,
     mario: Option<Res<crate::mario::Playground>>,
     cams: Query<(Entity, &Camera, Option<&Upscale>), With<OrbitCamera>>,
-    kiosk: Option<Res<crate::kiosk::Kiosk>>,
+    session: Option<Res<crate::session::Session>>,
 ) {
     // Mario's outline and the photo lens read the depth at screen resolution.
     let full = mario.is_some_and(|m| m.active)
-        || kiosk.is_some_and(|k| k.photo.as_ref().is_some_and(|photo| photo.uses_dof()));
+        || session.is_some_and(|k| k.photo.as_ref().is_some_and(|photo| photo.uses_dof()));
     let scale = if full { 1.0 } else { gfx.render_scale };
     for (e, cam, had) in &cams {
         let want = (!whole(scale)).then(|| cam.physical_viewport_size()).flatten().map(|full| {

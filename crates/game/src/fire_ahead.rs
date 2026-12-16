@@ -29,7 +29,7 @@
 //!
 //! Only the drawing reads this: the guess decides nothing (the scar, the
 //! glow and the volumes' flames; not the plants, which catch on the game's
-//! own arrivals, `vegetation::plant_fire`). `KIOSK_ANTICIPO=0` (in the
+//! own arrivals, `vegetation::plant_fire`). `ROCCA_ANTICIPO=0` (in the
 //! browser `?anticipo=0`) draws the fire map as before.
 
 use bevy::asset::uuid_handle;
@@ -84,7 +84,7 @@ const SETTLED_S: f32 = 2.0 * GAP_MAX_S + 2400.0;
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("anticipo") } else { std::env::var("KIOSK_ANTICIPO").ok() };
+        let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("anticipo") } else { std::env::var("ROCCA_ANTICIPO").ok() };
         asked.as_deref() != Some("0")
     })
 }

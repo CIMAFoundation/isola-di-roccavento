@@ -146,7 +146,7 @@ impl Played {
     }
 }
 
-/// Games kept per level and day (a kiosk day never gets near it).
+/// Games kept per level and day (a session day never gets near it).
 pub const BOARD_KEEP: usize = 50;
 /// Rows the screens show per level.
 pub const BOARD_SHOWN: usize = 8;
@@ -194,7 +194,7 @@ impl Board {
     }
 
     /// Read a saved board; anything unreadable is an empty board, so a
-    /// damaged file never stops the kiosk.
+    /// damaged file never stops the session.
     pub fn from_json(s: &str) -> Board {
         serde_json::from_str(s).unwrap_or_default()
     }

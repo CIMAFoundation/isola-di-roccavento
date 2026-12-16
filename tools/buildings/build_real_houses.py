@@ -1,7 +1,7 @@
 """Run with:
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/buildings/build_real_houses.py
 
-The houses of the towns in the realistic style (`KIOSK_SCANS=1`, 2026-11-07):
+The houses of the towns in the realistic style (`ROCCA_SCANS=1`, 2026-11-07):
 a library of whole house models, baked to `assets/models/houses_real.json`
 (the index) and `assets/models/houses_real.bin` (the vertices), which
 `crates/game/src/house_models.rs` fits onto the scenario's footprints.

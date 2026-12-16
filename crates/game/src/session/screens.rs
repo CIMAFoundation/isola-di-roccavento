@@ -1,4 +1,4 @@
-//! The screens around the game, in the style of the first kiosk: the opening
+//! The screens around the game, in the style of the first session: the opening
 //! (the volunteer, the people you work with, the name, today's board), the
 //! tutorial's bubble, the day-2 card and the end (big stars, a verdict, your
 //! place on the board). Faces speak, words are few, buttons big.
@@ -12,7 +12,7 @@ use rocca::tutorial::Expect;
 
 use super::characters::{self, Logo, Mood, Portraits, Who};
 use super::ui::{card, primary, secondary, AMBER, GREY, RED};
-use super::{board, choose_scenario, new_visit, start_game, start_tutorial, Kiosk, Shot};
+use super::{board, choose_scenario, new_visit, start_game, start_tutorial, Session, Shot};
 use scenario::Pos;
 use crate::sim::{Sim, SimRestarted};
 
@@ -122,7 +122,7 @@ pub fn opening(ctx: &egui::Context, t: f32, logo: Option<&Logo>) {
     ctx.request_repaint();
 }
 
-pub fn title(ctx: &egui::Context, k: &Kiosk, sim: &Sim, logo: Option<&Logo>, alpha: f32) -> bool {
+pub fn title(ctx: &egui::Context, k: &Session, sim: &Sim, logo: Option<&Logo>, alpha: f32) -> bool {
     let screen = ctx.viewport_rect();
     // phones get the same screen, scaled down to the width
     let sc = (screen.width() / 1000.0).clamp(0.4, 1.0).min((screen.height() / 560.0).max(0.4));
@@ -186,7 +186,7 @@ pub fn title(ctx: &egui::Context, k: &Kiosk, sim: &Sim, logo: Option<&Logo>, alp
 
 // --- the opening --------------------------------------------------------------
 
-pub fn intro(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, logo: Option<&Logo>, faces: Option<&Portraits>) {
+pub fn intro(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, logo: Option<&Logo>, faces: Option<&Portraits>) {
     if super::ui::compact(ctx) {
         compact_intro(ctx, k, sim, restarted);
         return;
@@ -332,7 +332,7 @@ pub fn intro(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut 
 /// The volunteer's bubble at the top of the map: the step's text, «Avanti»
 /// when the step only asks to read, «Salta» always. The map stays usable:
 /// the step asks the player to act on it.
-pub fn tutorial(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, faces: Option<&Portraits>, _cam: (&Camera, &GlobalTransform)) {
+pub fn tutorial(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, faces: Option<&Portraits>, _cam: (&Camera, &GlobalTransform)) {
     let Some(step) = k.script.as_ref().and_then(|s| s.steps.get(k.step)).cloned() else { return };
     if k.shot_for != Some(k.step) {
         fly_to(k, sim, step.expect);
@@ -399,7 +399,7 @@ pub fn tutorial(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &m
 
 /// The camera flies to what the step is about; when the fire runs by itself
 /// it follows it again.
-fn fly_to(k: &mut Kiosk, sim: &Sim, expect: Expect) {
+fn fly_to(k: &mut Session, sim: &Sim, expect: Expect) {
     k.shot_for = Some(k.step);
     k.step_t = 0.0;
     let ignition = Some(sim.case.ignition());
@@ -425,7 +425,7 @@ fn fly_to(k: &mut Kiosk, sim: &Sim, expect: Expect) {
 
 /// A glowing frame on what the step asks the player to touch, for a few
 /// seconds: the pause button, the team's flag and the hex, the district.
-fn highlight(ctx: &egui::Context, k: &Kiosk, expect: Expect) {
+fn highlight(ctx: &egui::Context, k: &Session, expect: Expect) {
     if k.step == 0 {
         return;
     }
@@ -454,16 +454,16 @@ fn highlight(ctx: &egui::Context, k: &Kiosk, expect: Expect) {
 // --- the scenario ---------------------------------------------------------------
 
 /// After «Inizia»: the fire to fight (the four named scenarios) and the level.
-pub fn scenario(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, icons: Option<&super::characters::ScenarioIcons>) {
+pub fn scenario(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, icons: Option<&super::characters::ScenarioIcons>) {
     let compact = super::ui::compact(ctx);
     let mut go = false;
     let mut back = false;
-    let body = |ui: &mut egui::Ui, k: &mut Kiosk, wide: bool| {
+    let body = |ui: &mut egui::Ui, k: &mut Session, wide: bool| {
         ui.label(RichText::new(rocca::tr!("Scegli l'incendio")).size(if wide { 36.0 } else { 22.0 }).strong().color(Color32::WHITE));
         ui.add_space(6.0);
         let levels = k.territory.levels.clone();
         let card_w = if wide { (ui.available_width() - 14.0) / 2.0 } else { ui.available_width() };
-        let pick = |ui: &mut egui::Ui, k: &mut Kiosk, i: usize| {
+        let pick = |ui: &mut egui::Ui, k: &mut Session, i: usize| {
             let l = &levels[i];
             let on = k.selected_case == l.case;
             let fill = if on { AMBER.gamma_multiply(0.20) } else { Color32::from_white_alpha(8) };
@@ -642,7 +642,7 @@ fn learning(ui: &mut egui::Ui, mine: &rocca::Outcome, none: Option<&rocca::Outco
 
 /// A level's board, the best `rows`; the player's own row (`mine`: name and
 /// time stamp) lit, and appended with its place when it ranks lower.
-fn board_rows(ui: &mut egui::Ui, k: &Kiosk, case: &str, mine: Option<(&str, u64)>, rows: usize) {
+fn board_rows(ui: &mut egui::Ui, k: &Session, case: &str, mine: Option<(&str, u64)>, rows: usize) {
     let (day, _) = board::now();
     let ranking = k.board.ranking(case, &day);
     if ranking.is_empty() {
@@ -687,7 +687,7 @@ fn place_words(place: usize, of: usize) -> String {
 /// choice of the fire): how the evacuation went, in the tutorial's own
 /// numbers, what is different in the game, and «Scegli l'incendio». No stars
 /// and no board: the tutorial is scripted.
-pub fn tutorial_end(ctx: &egui::Context, k: &mut Kiosk, sim: &Sim, faces: Option<&Portraits>) {
+pub fn tutorial_end(ctx: &egui::Context, k: &mut Session, sim: &Sim, faces: Option<&Portraits>) {
     let o = sim.outcome();
     let d = sim.evac.runs.first().map(|r| r.district);
     let place = d.map_or_else(String::new, |d| sim.districts[d].name.clone());
@@ -761,7 +761,7 @@ pub fn tutorial_end(ctx: &egui::Context, k: &mut Kiosk, sim: &Sim, faces: Option
     }
 }
 
-pub fn end(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, faces: Option<&Portraits>) {
+pub fn end(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, faces: Option<&Portraits>) {
     let mine = sim.outcome();
     let base = k.baseline();
     // on the board once, when the yardstick is ready
@@ -900,7 +900,7 @@ pub fn end(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut Me
 }
 
 
-/// Narrow screens keep readable text and scroll, instead of scaling the kiosk UI.
+/// Narrow screens keep readable text and scroll, instead of scaling the session UI.
 fn compact_page(ctx: &egui::Context, id: &str, content: impl FnOnce(&mut egui::Ui)) {
     compact_page_footer(ctx, id, content, |_| {});
 }
@@ -973,7 +973,7 @@ fn web_touch(ctx: &egui::Context) -> bool {
 /// The name as a button that opens the page's name dialog (`roccaEditName` in
 /// `web/index.html`); the name typed there comes back in `roccaPlayerName`.
 #[cfg(target_arch = "wasm32")]
-fn web_name_button(ui: &mut egui::Ui, k: &mut Kiosk, size: [f32; 2], text: f32, alone: bool) -> egui::Response {
+fn web_name_button(ui: &mut egui::Ui, k: &mut Session, size: [f32; 2], text: f32, alone: bool) -> egui::Response {
     use wasm_bindgen::JsCast;
     let window = web_sys::window().unwrap();
     if let Ok(v) = js_sys::Reflect::get(&window, &"roccaPlayerName".into()) {
@@ -1001,7 +1001,7 @@ fn web_name_button(ui: &mut egui::Ui, k: &mut Kiosk, size: [f32; 2], text: f32, 
     r
 }
 
-fn compact_intro(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
+fn compact_intro(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
     let mut go = None;
     compact_page(ctx, "intro_mobile", |ui| {
         ui.heading(super::TITLE);
@@ -1031,7 +1031,7 @@ fn compact_intro(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &
     }
 }
 
-fn compact_tutorial(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, text: &str, expect: Expect) {
+fn compact_tutorial(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, text: &str, expect: Expect) {
     // The evacuation card carries the requested action while it is open.
     if matches!(k.selection, super::Selection::District(_)) { return; }
     let mut skip = false;
@@ -1045,7 +1045,7 @@ fn compact_tutorial(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted
     egui::Area::new(egui::Id::new("tutorial_mobile")).anchor(anchor, offset).order(egui::Order::Foreground).show(ctx, |ui| {
         panel_mobile().show(ui, |ui| {
             ui.set_width(if landscape { k.side_w - 40.0 } else { (rect.width() - 40.0).min(600.0) });
-            let buttons = |ui: &mut egui::Ui, skip: &mut bool, k: &mut Kiosk| {
+            let buttons = |ui: &mut egui::Ui, skip: &mut bool, k: &mut Session| {
                 ui.horizontal(|ui| {
                     // «Avanti» takes the room left: the easiest thing to hit
                     // as on the computer: no «Salta» beside a step that waits for the player

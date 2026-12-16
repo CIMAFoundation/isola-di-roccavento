@@ -1175,7 +1175,7 @@ mod tests {
     }
 
     /// The ground bakes this run can make: the realistic palette
-    /// (`KIOSK_SCANS=1`) at every stride (1 the WebGPU build's; 2 and 4
+    /// (`ROCCA_SCANS=1`) at every stride (1 the WebGPU build's; 2 and 4
     /// since 2026-11-13, for the realistic style on WebGL2: a phone that
     /// took the ground at every sample asked 110 MB of textures for it),
     /// the plain one at the WebGL2 builds' strides.
@@ -1198,7 +1198,7 @@ mod tests {
     }
 
     /// Writes the bakes of `assets/terrain/`: run it, with and without
-    /// `KIOSK_SCANS=1`, when the ground, the roads or the meshing change
+    /// `ROCCA_SCANS=1`, when the ground, the roads or the meshing change
     /// (`baked_terrain_is_current` says when).
     #[test]
     #[ignore]
@@ -1222,7 +1222,7 @@ mod tests {
 
     #[test]
     fn baked_terrain_is_current() {
-        let stale = "is out of date: cargo test --release -p game bake_web_terrain -- --ignored, with and without KIOSK_SCANS=1";
+        let stale = "is out of date: cargo test --release -p game bake_web_terrain -- --ignored, with and without ROCCA_SCANS=1";
         for (stride, posting, chunks) in web_terrain() {
             let fresh = crate::terrain_bake::encode(&chunks, posting);
             let file = std::fs::read(baked_path(stride)).expect("assets/terrain: bake it");

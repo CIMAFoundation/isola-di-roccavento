@@ -1,7 +1,7 @@
 """Run with:
     /Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/build_town_models.py
 
-The town kit for the kiosk diorama: landmarks (church, town hall, school, fire
+The town kit for the session diorama: landmarks (church, town hall, school, fire
 station, utilities, farms, lighthouse), street and beach props, and the
 vehicle and people variants. Chunky, bevel-free toy shapes in a pastel
 palette, one flat colour per part, baked to `assets/models/town.json` the way
@@ -248,7 +248,7 @@ def fuel():
         box((x, 1, .25), (2.4, 4.8, .5), STONE)
         box((x, 1, 1.2), (1.0, .7, 1.8), RED)
         box((x, .62, 1.5), (.7, .1, .6), DARK)
-    box((0, 8.5, 1.8), (8, 4, 3.6), CREAM)                 # kiosk
+    box((0, 8.5, 1.8), (8, 4, 3.6), CREAM)                 # session
     box((0, 6.45, 1.5), (3, .1, 2.2), GLASS)
     rod((9.5, -5, 0), (9.5, -5, 9), .3, METAL)             # price sign
     box((9.5, -5, 8.5), (3.4, .5, 3), YELLOW)

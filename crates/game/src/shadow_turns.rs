@@ -1,10 +1,10 @@
 //! The sun's far cascades take turns (2026-11-13, user: «optimize graphics
 //! performances without losing fidelity»).
 //!
-//! The shadows are the largest single cost of a frame (`KIOSK_SNAP_BENCH`,
+//! The shadows are the largest single cost of a frame (`ROCCA_SNAP_BENCH`,
 //! 1600x1000, realistic style and volumes: 1.6 ms of 14 from the play
 //! camera, 6.5 of 22 at 300 m from the front), and two thirds of what the
-//! plants cast is in the two far cascades (`KIOSK_VEG_STATS=1`: 3.9 of 4.7
+//! plants cast is in the two far cascades (`ROCCA_VEG_STATS=1`: 3.9 of 4.7
 //! million triangles from the play camera, 6.9 of 11.6 at 300 m). Those
 //! cascades are read from 200 m of the camera on, and nothing in them
 //! changes in a sixtieth of a second that shows from there: the plants' sway
@@ -27,7 +27,7 @@
 //! it): for the cascades that take turns, with [`slack_texels`] more round
 //! it, what the view can have moved by while one is kept.
 //!
-//! `KIOSK_SHADOW_TURNS=0` draws every cascade every frame, to compare.
+//! `ROCCA_SHADOW_TURNS=0` draws every cascade every frame, to compare.
 
 use bevy::light::cascade::Cascade;
 use bevy::light::{Cascades, DirectionalLight, SimulationLightSystems};
@@ -48,10 +48,10 @@ const SUN_COS: f32 = 0.999_998_5;
 /// The most cascades a light has (Bevy's).
 const MOST: usize = 4;
 
-/// Whether the far cascades take turns: unless `KIOSK_SHADOW_TURNS=0`.
+/// Whether the far cascades take turns: unless `ROCCA_SHADOW_TURNS=0`.
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KIOSK_SHADOW_TURNS").as_deref() != Ok("0"))
+    *ON.get_or_init(|| std::env::var("ROCCA_SHADOW_TURNS").as_deref() != Ok("0"))
 }
 
 /// Texels more, round the slice of the view that reads cascade `index`, in

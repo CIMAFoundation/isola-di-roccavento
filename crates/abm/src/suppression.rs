@@ -673,7 +673,7 @@ impl Suppression {
         n
     }
 
-    /// Call for one aircraft only (the kiosk game has a single Canadair).
+    /// Call for one aircraft only (the session game has a single Canadair).
     /// Returns whether it started inbound. Same delay and arrival point as
     /// [`Suppression::request_air`]; the other aircraft are left unrequested.
     pub fn request_air_unit(&mut self, id: usize) -> bool {

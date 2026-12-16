@@ -1,5 +1,5 @@
 //! Photographed masonry for the buildings, when the plants are photogrammetry
-//! scans (`models::scans`, `KIOSK_SCANS=1`; 2026-11-06). Lime plaster, clay
+//! scans (`models::scans`, `ROCCA_SCANS=1`; 2026-11-06). Lime plaster, clay
 //! roof tiles and rubble stone from Poly Haven (CC0, `assets/buildings/`):
 //! with scanned plants, the flat colours and procedural patterns of
 //! [`super::StructureMaterial`] read as a cartoon next to them.

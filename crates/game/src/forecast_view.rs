@@ -64,10 +64,10 @@ pub struct ForecastPlugin;
 impl Plugin for ForecastPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ForecastView>()
-            .add_systems(Update, update.after(crate::kiosk::step).run_if(in_state(crate::AppState::Playing)))
+            .add_systems(Update, update.after(crate::session::step).run_if(in_state(crate::AppState::Playing)))
             .add_systems(
                 bevy_egui::EguiPrimaryContextPass,
-                labels.after(crate::kiosk::ui::draw).run_if(in_state(crate::AppState::Playing)),
+                labels.after(crate::session::ui::draw).run_if(in_state(crate::AppState::Playing)),
             );
     }
 }
@@ -120,7 +120,7 @@ pub fn update(
     mut commands: Commands,
     mut view: ResMut<ForecastView>,
     sim: Res<Sim>,
-    kiosk: Res<crate::kiosk::Kiosk>,
+    session: Res<crate::session::Session>,
     mut restarted: MessageReader<SimRestarted>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<crate::forecast_zone::ZoneMaterial>>,
@@ -139,7 +139,7 @@ pub fn update(
         view.running = None;
         clear(&mut view, &mut commands, &marks);
     }
-    let visibility = if kiosk.shows_marks() { Visibility::Inherited } else { Visibility::Hidden };
+    let visibility = if session.shows_marks() { Visibility::Inherited } else { Visibility::Hidden };
     let due = sim.forecast_epoch();
     if due.is_none() {
         if view.shown.is_some() || view.running.is_some() || !marks.is_empty() {
@@ -206,16 +206,16 @@ pub fn labels(
     mut contexts: EguiContexts,
     view: Res<ForecastView>,
     sim: Res<Sim>,
-    kiosk: Res<crate::kiosk::Kiosk>,
+    session: Res<crate::session::Session>,
     cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::OrbitCamera>>,
-    snap_hide: Res<crate::kiosk::snap::SnapHide>,
+    snap_hide: Res<crate::session::snap::SnapHide>,
     mario: Res<crate::mario::Playground>,
 ) {
     if snap_hide.iso || mario.active {
         return;
     }
     let Some((_, at)) = &view.shown else { return };
-    if !kiosk.shows_marks() {
+    if !session.shows_marks() {
         return;
     }
     let Ok((cam, gt)) = cameras.single() else { return };
@@ -227,7 +227,7 @@ pub fn labels(
         // the first point on the map that is not on top of an earlier label
         let on_map = pts.iter().find_map(|&p| {
             let v = crate::frame::to_bevy(p, sim.scn.terrain.height_at(p) + LABEL_LIFT_M);
-            let s = cam.world_to_viewport(gt, v).ok().map(crate::kiosk::display::to_points).filter(|&s| map.contains(s))?;
+            let s = cam.world_to_viewport(gt, v).ok().map(crate::session::display::to_points).filter(|&s| map.contains(s))?;
             placed.iter().all(|q| (s.x - q.x).abs() >= LABEL_APART_PX.x || (s.y - q.y).abs() >= LABEL_APART_PX.y).then_some(s)
         });
         let Some(s) = on_map else { continue };

@@ -163,15 +163,15 @@ const GLIDE_MAX_M: f32 = 250.0;
 /// `assets/models/vehicles_real.json`), only in the realistic style
 /// (`models::scans()`): without it, or without the file, the Blender models of
 /// `scripts/build_unit_models.py` and `build_island_models.py` as before
-/// (also with `KIOSK_REAL_VEHICLES=0`, for a comparison).
+/// (also with `ROCCA_REAL_VEHICLES=0`, for a comparison).
 pub(crate) fn real_kits() -> Option<&'static std::collections::HashMap<String, crate::models::Kit>> {
     use std::sync::OnceLock;
     static REAL: OnceLock<Option<std::collections::HashMap<String, crate::models::Kit>>> = OnceLock::new();
     crate::models::scans()?;
     REAL.get_or_init(|| {
-        // `KIOSK_REAL_VEHICLES=0`: the old models with the scans, for a comparison
+        // `ROCCA_REAL_VEHICLES=0`: the old models with the scans, for a comparison
         #[cfg(not(target_arch = "wasm32"))]
-        if std::env::var("KIOSK_REAL_VEHICLES").as_deref() == Ok("0") {
+        if std::env::var("ROCCA_REAL_VEHICLES").as_deref() == Ok("0") {
             return None;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -272,7 +272,7 @@ pub fn setup(
         ))
     };
 
-    // The realistic style (`KIOSK_SCANS=1`): the AIB tenders of
+    // The realistic style (`ROCCA_SCANS=1`): the AIB tenders of
     // `tools/units/build_real_vehicles.py`, three bodies, the team letter on the roof.
     let mut real_meshes: std::collections::HashMap<&'static str, Handle<Mesh>> = Default::default();
 
@@ -620,15 +620,15 @@ pub fn sync_orders(
     mut assets: ResMut<UnitAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     existing: Query<Entity, With<OrderMarker>>,
-    kiosk: Res<crate::kiosk::Kiosk>,
+    session: Res<crate::session::Session>,
 ) {
     // The opening demo does not draw the lines the crews on foot are cutting
     // (user, 2026-10-17).
-    let demo = kiosk.phase == crate::kiosk::Phase::Intro;
+    let demo = session.phase == crate::session::Phase::Intro;
     // `Suppression::generation` bumps every step, so gate on the orders
     // themselves: a marker set that is rebuilt 30 times a second would be a
     // mesh allocation per frame for no visible change.
-    let photo = kiosk.photo.is_some();
+    let photo = session.photo.is_some();
     let fingerprint = orders_fingerprint(&sim) ^ demo as u64 ^ (photo as u64) << 1;
     if assets.orders_gen == fingerprint {
         return;
@@ -646,7 +646,7 @@ pub fn sync_orders(
             continue;
         }
         match u.task {
-            // where a team is sent is shown by its flag (`kiosk::pins`)
+            // where a team is sent is shown by its flag (`session::pins`)
             Task::Hold | Task::Return | Task::Attack { .. } => {}
             Task::Drop { at } => {
                 commands.spawn((

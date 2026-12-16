@@ -1,5 +1,5 @@
 //! What the scene made at launch weighs before it goes to the graphics card
-//! (2026-11-13): one line in the log, and with `KIOSK_SCENE_BYTES=1` (in the
+//! (2026-11-13): one line in the log, and with `ROCCA_SCENE_BYTES=1` (in the
 //! browser `?scene_bytes=1`) the largest meshes and textures one by one.
 //!
 //! Why it matters in the browser: Bevy hands every mesh and texture over in
@@ -29,7 +29,7 @@ fn listed() -> bool {
     if cfg!(target_arch = "wasm32") {
         crate::quality::web_param("scene_bytes").as_deref() == Some("1")
     } else {
-        std::env::var("KIOSK_SCENE_BYTES").as_deref() == Ok("1")
+        std::env::var("ROCCA_SCENE_BYTES").as_deref() == Ok("1")
     }
 }
 

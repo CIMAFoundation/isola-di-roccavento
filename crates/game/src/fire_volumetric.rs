@@ -6,7 +6,7 @@
 //!
 //! The billboard puffs are flat: from above they read as stacked slices.
 //! The earlier volumes (`fire_view`, boxes ray-marched in the main pass at
-//! full resolution, `KIOSK_VOLUMI=scatole`) cost 20 → 76 ms at 4x the
+//! full resolution, `ROCCA_VOLUMI=scatole`) cost 20 → 76 ms at 4x the
 //! pixels. Here the march runs once per pixel of a target `div` times
 //! smaller per side, after the main pass, through one field for the whole
 //! fire:
@@ -37,8 +37,8 @@
 //! `fire_march.wesl`; 2026-11-06, gaps in crowns and twigs against the
 //! smoke). Nothing is drawn where the plume's box is off the screen.
 //!
-//! Off in the game unless `KIOSK_VOLUMI=1` (in the browser `?volumi=1`, the
-//! WebGPU build), never on WebGL2; the lab (`fire_lab`, `KIOSK_FUOCO=1`)
+//! Off in the game unless `ROCCA_VOLUMI=1` (in the browser `?volumi=1`, the
+//! WebGPU build), never on WebGL2; the lab (`fire_lab`, `ROCCA_FUOCO=1`)
 //! always has it and sets every knob.
 //!
 //! What it costs (2026-11-05, the lab at 4800x3000 on an M4 Pro, GPU time
@@ -114,7 +114,7 @@ pub const GROUND_MAP: Handle<Image> = uuid_handle!("3f9b6a12-7c54-4e0d-a1b8-92d5
 /// Seconds between rewrites of the plume map.
 const PLUME_INTERVAL_S: f32 = 0.1;
 
-/// Whether the game draws the volumes: `KIOSK_VOLUMI=1` on the desktop; in
+/// Whether the game draws the volumes: `ROCCA_VOLUMI=1` on the desktop; in
 /// the browser unless `?volumi=0` (the page turns them on by itself,
 /// `window.roccaAuto`, since 2026-11-13: user, «pubblica … la versione che
 /// accende scansioni e volumi di default così la provo su telefono»). On
@@ -123,8 +123,8 @@ const PLUME_INTERVAL_S: f32 = 0.1;
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("volumi") } else { std::env::var("KIOSK_VOLUMI").ok() };
-        // on unless asked off (2026-12-16: the default; `KIOSK_VOLUMI=0`, `?volumi=0`)
+        let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("volumi") } else { std::env::var("ROCCA_VOLUMI").ok() };
+        // on unless asked off (2026-12-16: the default; `ROCCA_VOLUMI=0`, `?volumi=0`)
         asked.as_deref() != Some("0")
     })
 }
@@ -318,8 +318,8 @@ impl Default for VolumeSettings {
 }
 
 impl VolumeSettings {
-    /// Sets the knob called `key` (the names of `KIOSK_VOL_SET` and of the
-    /// lab's `KIOSK_FUOCO_SET`); false if there is none.
+    /// Sets the knob called `key` (the names of `ROCCA_VOL_SET` and of the
+    /// lab's `ROCCA_FUOCO_SET`); false if there is none.
     pub fn set(&mut self, key: &str, x: f32) -> bool {
         match key {
             "div" => self.div = x as u32,
@@ -370,20 +370,20 @@ impl VolumeSettings {
         true
     }
 
-    /// The defaults, then `KIOSK_VOL_SET=chiave=valore,…` (see [`Self::set`]).
+    /// The defaults, then `ROCCA_VOL_SET=chiave=valore,…` (see [`Self::set`]).
     fn from_env() -> Self {
         let mut s = Self::default();
         // the older names
-        if let Some(d) = std::env::var("KIOSK_VOL_DIV").ok().and_then(|v| v.parse().ok()) {
+        if let Some(d) = std::env::var("ROCCA_VOL_DIV").ok().and_then(|v| v.parse().ok()) {
             s.div = d;
         }
-        if let Some(n) = std::env::var("KIOSK_VOL_PASSI").ok().and_then(|v| v.parse().ok()) {
+        if let Some(n) = std::env::var("ROCCA_VOL_PASSI").ok().and_then(|v| v.parse().ok()) {
             s.steps = n;
         }
-        for kv in std::env::var("KIOSK_VOL_SET").unwrap_or_default().split(',').filter(|kv| !kv.is_empty()) {
+        for kv in std::env::var("ROCCA_VOL_SET").unwrap_or_default().split(',').filter(|kv| !kv.is_empty()) {
             match kv.split_once('=').and_then(|(k, v)| Some((k, v.parse::<f32>().ok()?))) {
                 Some((k, x)) if s.set(k, x) => {}
-                _ => warn!("KIOSK_VOL_SET: {kv}?"),
+                _ => warn!("ROCCA_VOL_SET: {kv}?"),
             }
         }
         s
@@ -840,7 +840,7 @@ fn update_from_sim(
     state: Option<ResMut<PlumeState>>,
     mut images: ResMut<Assets<Image>>,
     ahead: Option<Res<crate::fire_ahead::FireAhead>>,
-    kiosk: Option<Res<crate::kiosk::Kiosk>>,
+    session: Option<Res<crate::session::Session>>,
 ) {
     let Some(mut state) = state else {
         let t = &sim.scn.terrain;
@@ -851,9 +851,9 @@ fn update_from_sim(
     // while the game is played the smoke thins over the game field
     // (`VolumeSettings::field`): where the player reads the front and gives
     // the orders. Not on the title, in the menus or on the end card.
-    let playing = kiosk.is_some_and(|k| !k.title && matches!(k.phase, crate::kiosk::Phase::Tutorial | crate::kiosk::Phase::Gioco));
+    let playing = session.is_some_and(|k| !k.title && matches!(k.phase, crate::session::Phase::Tutorial | crate::session::Phase::Gioco));
     // a picture of a state has no time to ease in
-    let step = if std::env::var_os("KIOSK_SNAP").is_some() { 1.0 } else { dt_real / FIELD_EASE_S };
+    let step = if std::env::var_os("ROCCA_SNAP").is_some() { 1.0 } else { dt_real / FIELD_EASE_S };
     state.play = if playing { (state.play + step).min(1.0) } else { (state.play - step).max(0.0) };
     state.since += dt_real;
     if !sim.paused() {
@@ -1632,12 +1632,12 @@ fn draw(
     );
 
     // the bench's stamps round all three passes, or up to the end of the
-    // one `KIOSK_VOL_STAMP` names (`marcia`, `storia`, `composizione`):
+    // one `ROCCA_VOL_STAMP` names (`marcia`, `storia`, `composizione`):
     // the time read starts before the march whichever is named
     // (`bench::PassStamps::start`), so a pass's own cost is the difference
     // from the one before
     static ONLY: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
-    let only = *ONLY.get_or_init(|| match std::env::var("KIOSK_VOL_STAMP").as_deref() {
+    let only = *ONLY.get_or_init(|| match std::env::var("ROCCA_VOL_STAMP").as_deref() {
         Ok("marcia") => Some(0),
         Ok("storia") => Some(1),
         Ok("composizione") => Some(2),

@@ -1,4 +1,4 @@
-//! `KIOSK_SNAP_BENCH`: what a frame costs, measured past the window.
+//! `ROCCA_SNAP_BENCH`: what a frame costs, measured past the window.
 //!
 //! A hidden window on macOS is presented at the compositor's pace (about
 //! 57 Hz), so its frame rate says nothing about the renderer. Measured per
@@ -13,7 +13,7 @@
 //!
 //! The GPU lowers its clock until the work fills the paced frame, so at the
 //! real size `gpu` is only an upper bound and barely moves between versions.
-//! To compare GPU costs, render at several times the pixels (`KIOSK_SIZE`)
+//! To compare GPU costs, render at several times the pixels (`ROCCA_SIZE`)
 //! until the frame rate falls below the pacing: the `mean` frame time is then
 //! the true cost, and it grows about linearly with the pixels.
 

@@ -172,7 +172,7 @@ impl Game {
         Ok((snapshot, Member { seed: mix(self.seed ^ mix(now as u64 ^ 0x100C_A11E)), now: weather, later }))
     }
 
-    /// The forecast due now, computed here (headless; the kiosk runs
+    /// The forecast due now, computed here (headless; the session runs
     /// [`Job`] off the frame).
     pub fn forecast(&self) -> Result<Forecast> {
         self.forecast_job()?.run()

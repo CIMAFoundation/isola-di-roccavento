@@ -1,4 +1,4 @@
-Texture del terreno realistico (2026-11-06, con le piante scansionate, KIOSK_SCANS=1).
+Texture del terreno realistico (2026-11-06, con le piante scansionate, ROCCA_SCANS=1).
 
 Fotografie di Poly Haven, licenza CC0 (pubblico dominio, https://polyhaven.com/license),
 scaricate a 1K (diffuse, JPG) e trasformate da tools/terrain/ground_detail.py:

@@ -47,7 +47,7 @@ Tre famiglie di tipo di materiale in Bevy:
 | 4 `Stone` | `landmarks.rs` | `finished_material` |
 | 5 `Boat` | `boats.rs` | `finished_material` |
 | 6 `Rock` | `coast.rs`, `landmarks.rs` | `finished_material` |
-| 0 «generico» | `fields.rs`, `roads.rs`, `overlays.rs`, `units.rs` (4 punti), `kiosk/pins.rs` | `material` / `material_with_style` |
+| 0 «generico» | `fields.rs`, `roads.rs`, `overlays.rs`, `units.rs` (4 punti), `session/pins.rs` | `material` / `material_with_style` |
 
 **Tutte le classi condividono lo stesso layout di binding** (`RetroExtension`) e lo stesso fragment shader (`retro.wgsl`, `fn fragment` con 13 punti che leggono `enabled.w`). Quindi:
 - una texture aggiunta per il terreno si lega anche a edifici, barche, unità e pin che non la leggono mai (Bevy lega un segnaposto);
@@ -65,7 +65,7 @@ L'errore è «len 16, index 16»: al web mancava **una** unità prima della corr
 
 ## 5. Dove sta la differenza web/desktop (V)
 
-`cfg(target_arch = "wasm32")` / `cfg!(...)`: `retro.rs` 20, `quality.rs` 20, `playtest.rs` 10, `main.rs` 10, `kiosk/board.rs` 10, `mario.rs` 9, `terrain_mesh.rs` 7 (dopo `f57eb2d`), `kiosk/ui.rs` 7, `vegetation.rs` 6, `forecast_view.rs` 6, `kiosk/mod.rs` 5, `fire_view.rs` 4, `kiosk/screens.rs` 3, `sea.rs` 2, `ground_mask.rs` 1, `kiosk/view.rs` 1. Totale ~120 punti.
+`cfg(target_arch = "wasm32")` / `cfg!(...)`: `retro.rs` 20, `quality.rs` 20, `playtest.rs` 10, `main.rs` 10, `session/board.rs` 10, `mario.rs` 9, `terrain_mesh.rs` 7 (dopo `f57eb2d`), `session/ui.rs` 7, `vegetation.rs` 6, `forecast_view.rs` 6, `session/mod.rs` 5, `fire_view.rs` 4, `session/screens.rs` 3, `sea.rs` 2, `ground_mask.rs` 1, `session/view.rs` 1. Totale ~120 punti.
 
 Profili grafici (`quality.rs`, V): `ALTA`, `MEDIA`, `BASSA` (desktop) e `WEB`, `WEB_MEDIA` (browser). Manopole: `dof`, `bloom`, `msaa`, `smaa`, `shadows`, `cascades`, `shadow_distance`, `shadow_map`, `vegetation`, `lod_m`, `terrain_shadows`, `terrain_stride`, `cover_m`. Nelle costanti per i profili ci sono altri `cfg!(wasm32)` dentro i valori (es. `vegetation`, `cover_m`). **Il web non è solo un profilo: è anche codice diverso** (campi, shader def, mesh per vertice).
 

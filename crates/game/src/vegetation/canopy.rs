@@ -57,11 +57,11 @@ pub(super) fn crown_colour(name: &'static str) -> [f32; 3] {
 }
 
 /// Whether the forest's occlusion is drawn (2026-11-04, on trial):
-/// `KIOSK_BOSCO=1`. Off, the ground texture has no mips and every plant's
+/// `ROCCA_BOSCO=1`. Off, the ground texture has no mips and every plant's
 /// stand density is 0: nothing changes.
 pub fn forest_shade() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KIOSK_BOSCO").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("ROCCA_BOSCO").is_ok_and(|v| v == "1"))
 }
 
 /// How closed the stand around each fire cell is, 0..1: the woody fuels

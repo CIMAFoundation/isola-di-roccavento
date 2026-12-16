@@ -1,5 +1,5 @@
 //! The houses of the towns in the realistic style (`models::scans`,
-//! `KIOSK_SCANS=1`; 2026-11-06, third pass): the building chunks of
+//! `ROCCA_SCANS=1`; 2026-11-06, third pass): the building chunks of
 //! `buildings` (houses and the town kit drawn into them), in photographed
 //! plaster, clay and slate roofs, rubble stone and brick (Poly Haven, CC0,
 //! `assets/buildings/`), with the weather on them: damp rising from the

@@ -11,7 +11,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::pbr::{FogFalloff, DistanceFog};
 use bevy::prelude::*;
 
-use crate::kiosk::Kiosk;
+use crate::session::Session;
 use crate::flat::FlatMaterial;
 use crate::forecast_zone::ZoneMaterial;
 use crate::materials::TerrainMaterial;
@@ -20,11 +20,11 @@ use crate::sim::Sim;
 use crate::sky::SkyUniform;
 use crate::tape::TapeMaterial;
 
-/// Desaturation at full effect. `KIOSK_TACTICAL=0..1` overrides it (0 = off).
+/// Desaturation at full effect. `ROCCA_TACTICAL=0..1` overrides it (0 = off).
 const DEFAULT_AMOUNT: f32 = 0.55;
 /// Saturation gain of the game's own signs in the pause (zones, routes, tape).
 const SIGN_GAIN: f32 = 0.75;
-/// Extra saturation while time runs (0.15 = 15 % more). `KIOSK_BOOST` overrides.
+/// Extra saturation while time runs (0.15 = 15 % more). `ROCCA_BOOST` overrides.
 /// 0 since 2026-11-01: it made up for TonyMcMapface's washed colours, and
 /// the tone mapper is now AcesFitted (see `grading` in `main.rs`).
 const DEFAULT_BOOST: f32 = 0.0;
@@ -63,8 +63,8 @@ impl Plugin for TacticalPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Tactical {
             level: 0.0,
-            max: env_f32("KIOSK_TACTICAL", DEFAULT_AMOUNT),
-            boost: env_f32("KIOSK_BOOST", DEFAULT_BOOST),
+            max: env_f32("ROCCA_TACTICAL", DEFAULT_AMOUNT),
+            boost: env_f32("ROCCA_BOOST", DEFAULT_BOOST),
         })
         .add_systems(Update, (apply, effects_off.after(crate::sky::update_sky)));
     }
@@ -72,7 +72,7 @@ impl Plugin for TacticalPlugin {
 
 fn apply(
     time: Res<Time>,
-    kiosk: Option<Res<Kiosk>>,
+    session: Option<Res<Session>>,
     sim: Option<Res<Sim>>,
     mario: Option<Res<crate::mario::Playground>>,
     mut tactical: ResMut<Tactical>,
@@ -84,13 +84,13 @@ fn apply(
     mut zones: ResMut<Assets<ZoneMaterial>>,
     mut tapes: ResMut<Assets<TapeMaterial>>,
 ) {
-    if let (Some(kiosk), Some(sim)) = (kiosk, sim) {
-        let playing = kiosk.shows_marks();
+    if let (Some(session), Some(sim)) = (session, sim) {
+        let playing = session.shows_marks();
         // Mario walks the island in full colour, paused or not
         let exploring = mario.is_some_and(|m| m.active);
         let want = if playing && sim.paused() && !exploring { 1.0 } else { 0.0 };
         // a screenshot of a state has no time to ease in
-        let step = if std::env::var_os("KIOSK_SNAP").is_some() { 1.0 } else { time.delta_secs() / EASE_S };
+        let step = if std::env::var_os("ROCCA_SNAP").is_some() { 1.0 } else { time.delta_secs() / EASE_S };
         tactical.level = if want > tactical.level { (tactical.level + step).min(want) } else { (tactical.level - step).max(want) };
     }
     let amount = tactical.amount();

@@ -81,7 +81,7 @@ fn card_hidden(v: PlantVertex, toward: vec3<f32>) -> bool {
 // as `vegetation::NEVER`
 const NEVER: f32 = 1.0e9;
 // Seconds the fire takes to climb a metre of the plant (2026-11-01, from
-// main's review in `KIOSK_PIANTE`): it catches at the foot and climbs, so a
+// main's review in `ROCCA_PIANTE`): it catches at the foot and climbs, so a
 // pine's crown lights some forty seconds after its trunk, a shrub's within a
 // few. Per vertex, on top of the plant's instant; the plant's state (burning,
 // burnt) is still the plant's.
@@ -164,7 +164,7 @@ fn place(v: PlantVertex) -> Placed {
     out.rest = vec3<f32>(c * p.x + sn * p.z, p.y, -sn * p.x + c * p.z);
     var world = v.foot_yaw.xyz + out.rest;
     // a plant's own lean (`vegetation::lean_yaw`, the towns' trees with
-    // `KIOSK_TOWN_VARIETY=1`): carried in the yaw's whole turns past
+    // `ROCCA_TOWN_VARIETY=1`): carried in the yaw's whole turns past
     // `LEAN_TURNS` (its sine and cosine are the same), none below; sheared
     // with the height, toward one of 16 bearings, by up to `LEAN_MAX`
     let lean_code = floor(v.foot_yaw.w / 6.2831853) - LEAN_TURNS;

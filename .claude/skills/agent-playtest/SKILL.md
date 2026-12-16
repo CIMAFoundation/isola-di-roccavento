@@ -96,4 +96,4 @@ Modello di prompt: `persona-template.md` (in questa cartella).
 
 `scripts/playtest_mobile.py` (smoke touch e mouse, report.html), `scripts/playtest.py
 --interactive` (sessione JSON a righe per un agente; flusso vecchio, da aggiornare),
-`docs/web.md`. Gli screenshot si fanno con `KIOSK_SNAP` (in `CLAUDE.md`).
+`docs/web.md`. Gli screenshot si fanno con `ROCCA_SNAP` (in `CLAUDE.md`).

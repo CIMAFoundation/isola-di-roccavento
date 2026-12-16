@@ -1,4 +1,4 @@
-//! The wildfire kiosk demo: the one and only mode of this binary.
+//! The wildfire game: the one and only mode of this binary.
 //!
 //! The model runs in-process on the PROPAGATOR Rust core, stepped from the Bevy
 //! loop. Python is used only offline, to bake the scenario assets under `data/`.
@@ -8,7 +8,7 @@ use bevy::prelude::*;
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AppState {
     #[default]
-    /// Nothing loaded yet: `kiosk::launch` loads the territory and the first game.
+    /// Nothing loaded yet: `session::launch` loads the territory and the first game.
     SelectingScenario,
     Playing,
 }
@@ -30,7 +30,7 @@ mod forecast_view;
 mod forecast_zone;
 mod reach_zone;
 mod frame;
-mod kiosk;
+mod session;
 mod landmarks;
 #[cfg(feature = "mario")]
 mod mario;
@@ -103,12 +103,12 @@ use crate::sim::Sim;
 pub struct DataPath(pub std::path::PathBuf);
 
 fn main() -> anyhow::Result<()> {
-    // `KIOSK_PIANTE=1`: the plants' fire, plant by plant, instead of the game
+    // `ROCCA_PIANTE=1`: the plants' fire, plant by plant, instead of the game
     #[cfg(not(target_arch = "wasm32"))]
     if veg_lab::wanted() {
         return veg_lab::run();
     }
-    // `KIOSK_FUOCO=1`: the fire's volumes on flat ground, every knob in a panel
+    // `ROCCA_FUOCO=1`: the fire's volumes on flat ground, every knob in a panel
     if fire_lab::wanted() {
         return fire_lab::run();
     }
@@ -117,7 +117,7 @@ fn main() -> anyhow::Result<()> {
     // a machine short of memory builds a lighter scene (see `memory`)
     #[cfg(not(target_arch = "wasm32"))]
     match memory::begin(quality::Graphics::chosen()) {
-        Some(memory::Short::Forced) if std::env::var_os("KIOSK_QUALITY").is_none() => gfx = quality::Graphics::RISPARMIO,
+        Some(memory::Short::Forced) if std::env::var_os("ROCCA_QUALITY").is_none() => gfx = quality::Graphics::RISPARMIO,
         Some(_) => gfx = gfx.lighter(),
         None => {}
     }
@@ -131,16 +131,16 @@ fn main() -> anyhow::Result<()> {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
-            title: kiosk::TITLE.into(),
-            // KIOSK_SCALE=1 renders one pixel per point on a Retina screen,
-            // as a 1080p kiosk monitor would.
+            title: session::TITLE.into(),
+            // ROCCA_SCALE=1 renders one pixel per point on a Retina screen,
+            // as a 1080p session monitor would.
             resolution: {
-                // KIOSK_SIZE=900x600 checks the layout on a small screen.
-                let (w, h) = std::env::var("KIOSK_SIZE").ok()
+                // ROCCA_SIZE=900x600 checks the layout on a small screen.
+                let (w, h) = std::env::var("ROCCA_SIZE").ok()
                     .and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))))
                     .unwrap_or((1600, 1000));
                 let mut r: bevy::window::WindowResolution = (w, h).into();
-                if let Some(s) = std::env::var("KIOSK_SCALE").ok().and_then(|v| v.parse::<f32>().ok()) {
+                if let Some(s) = std::env::var("ROCCA_SCALE").ok().and_then(|v| v.parse::<f32>().ok()) {
                     r = r.with_scale_factor_override(s);
                 }
                 // the browser: the canvas at its own density, at most 2x (`web_input`)
@@ -150,17 +150,17 @@ fn main() -> anyhow::Result<()> {
                 }
                 r
             },
-            mode: kiosk::window_mode(),
-            // KIOSK_SNAP renders to file: a hidden window, so it never takes the focus
-            // (KIOSK_SNAP_SHOW=1 shows it: macOS paces a hidden window at ~57 Hz)
-            visible: std::env::var("KIOSK_SNAP").is_err() || std::env::var("KIOSK_SNAP_SHOW").is_ok(),
-            focused: std::env::var("KIOSK_SNAP").is_err(),
+            mode: session::window_mode(),
+            // ROCCA_SNAP renders to file: a hidden window, so it never takes the focus
+            // (ROCCA_SNAP_SHOW=1 shows it: macOS paces a hidden window at ~57 Hz)
+            visible: std::env::var("ROCCA_SNAP").is_err() || std::env::var("ROCCA_SNAP_SHOW").is_ok(),
+            focused: std::env::var("ROCCA_SNAP").is_err(),
             // in the browser: the page's canvas, filling it
             canvas: Some("#rocca".into()),
             fit_canvas_to_parent: true,
             prevent_default_event_handling: true,
-            // KIOSK_FPS measures the real frame cost, so it must not be vsync-capped.
-            present_mode: if std::env::var("KIOSK_FPS").is_ok() || kiosk::snap::bench_s().is_some() { bevy::window::PresentMode::AutoNoVsync } else { bevy::window::PresentMode::AutoVsync },
+            // ROCCA_FPS measures the real frame cost, so it must not be vsync-capped.
+            present_mode: if std::env::var("ROCCA_FPS").is_ok() || session::snap::bench_s().is_some() { bevy::window::PresentMode::AutoNoVsync } else { bevy::window::PresentMode::AutoVsync },
             ..default()
         }),
         ..default()
@@ -179,8 +179,8 @@ fn main() -> anyhow::Result<()> {
         })),
         ..default()
     }))
-    // KIOSK_SNAP renders to file: no sound either
-    .insert_resource(bevy::audio::GlobalVolume::new(bevy::audio::Volume::Linear(if std::env::var("KIOSK_SNAP").is_ok() { 0.0 } else { 1.0 })))
+    // ROCCA_SNAP renders to file: no sound either
+    .insert_resource(bevy::audio::GlobalVolume::new(bevy::audio::Volume::Linear(if std::env::var("ROCCA_SNAP").is_ok() { 0.0 } else { 1.0 })))
     .insert_resource(gfx)
     .insert_resource(bevy::light::DirectionalLightShadowMap { size: gfx.shadow_map })
     // The island has no point light, and Bevy keeps a shadow cube for them
@@ -205,8 +205,8 @@ fn main() -> anyhow::Result<()> {
     .init_state::<AppState>()
     .init_resource::<units::Glide>()
     .init_resource::<fire_ahead::FireAhead>()
-    .init_resource::<kiosk::snap::SnapView>()
-    .init_resource::<kiosk::snap::SnapHide>()
+    .init_resource::<session::snap::SnapView>()
+    .init_resource::<session::snap::SnapHide>()
     .init_resource::<record::Recorder>()
     .init_resource::<ui::UiFocus>()
     .add_message::<sim::SimRestarted>()
@@ -224,9 +224,9 @@ fn main() -> anyhow::Result<()> {
             buildings::spawn,
             overlays::setup,
             units::setup,
-            kiosk::marks::setup,
-            kiosk::pins::setup,
-            kiosk::characters::load_portraits,
+            session::marks::setup,
+            session::pins::setup,
+            session::characters::load_portraits,
         ),
     )
     .add_systems(OnExit(AppState::Playing), teardown_scene);
@@ -234,11 +234,11 @@ fn main() -> anyhow::Result<()> {
     #[cfg(not(target_arch = "wasm32"))]
     window_state::install(&mut app);
 
-    // The FPS counter in the demo reads these diagnostics; KIOSK_FPS also logs them.
+    // The FPS counter in the demo reads these diagnostics; ROCCA_FPS also logs them.
     #[cfg(not(target_arch = "wasm32"))]
     app.add_plugins(bevy::diagnostic::FrameTimeDiagnosticsPlugin::default());
     #[cfg(not(target_arch = "wasm32"))]
-    if std::env::var("KIOSK_FPS").is_ok() {
+    if std::env::var("ROCCA_FPS").is_ok() {
         app.add_plugins(bevy::diagnostic::LogDiagnosticsPlugin::filtered([bevy::diagnostic::FrameTimeDiagnosticsPlugin::FPS].into_iter().collect()));
     }
     #[cfg(target_arch = "wasm32")]
@@ -247,10 +247,10 @@ fn main() -> anyhow::Result<()> {
         web_input::finish_canceled_touch.after(bevy_egui::EguiPreUpdateSet::ProcessInput).before(bevy_egui::EguiPreUpdateSet::BeginPass),
     ));
     #[cfg(not(target_arch = "wasm32"))]
-    if kiosk::snap::active() {
-        app.add_plugins(kiosk::snap::SnapPacingPlugin);
+    if session::snap::active() {
+        app.add_plugins(session::snap::SnapPacingPlugin);
     }
-    if kiosk::snap::bench_s().is_some() {
+    if session::snap::bench_s().is_some() {
         app.add_plugins(bench::BenchPlugin);
     }
     app.add_plugins(streamed_mesh::StreamedMeshPlugin);
@@ -272,10 +272,10 @@ fn main() -> anyhow::Result<()> {
     app.add_plugins(shadow_turns::ShadowTurnsPlugin);
     #[cfg(not(target_arch = "wasm32"))]
     app.add_plugins(hi_trees::HiTreesPlugin);
-    kiosk_systems(&mut app);
+    session_systems(&mut app);
     app.add_plugins(forecast_view::ForecastPlugin);
-    app.add_systems(PostUpdate, kiosk::snap::redirect_camera);
-    app.add_systems(PostUpdate, kiosk::snap::hide_ui.after(bevy_egui::EguiPostUpdateSet::ProcessOutput));
+    app.add_systems(PostUpdate, session::snap::redirect_camera);
+    app.add_systems(PostUpdate, session::snap::hide_ui.after(bevy_egui::EguiPostUpdateSet::ProcessOutput));
     app.add_systems(Update, quality_live::apply_live.run_if(resource_changed::<quality::Graphics>.and_then(not(resource_added::<quality::Graphics>))));
     // MSAA is per camera since Bevy 0.15: every camera takes the profile's.
     app.add_systems(PostUpdate, quality_live::msaa_on_new_cameras);
@@ -356,7 +356,7 @@ fn setup_scene(
     // was one until 2026-11-13, «for the depth of field only», which never
     // read it: terrain, houses and rocks were drawn twice, at four samples,
     // for nothing (only Mario's outline reads a prepass, and asks for its
-    // own). `KIOSK_PREPASS=1` puts it back, to measure it.
+    // own). `ROCCA_PREPASS=1` puts it back, to measure it.
     if gfx.dof && render_scale::whole(gfx.render_scale) {
         camera.insert(bevy::post_process::dof::DepthOfField {
             mode: bevy::post_process::dof::DepthOfFieldMode::Gaussian,
@@ -366,7 +366,7 @@ fn setup_scene(
             max_circle_of_confusion_diameter: 48.0,
             max_depth: 12_000.0,
         });
-        if std::env::var_os("KIOSK_PREPASS").is_some() {
+        if std::env::var_os("ROCCA_PREPASS").is_some() {
             camera.insert(bevy::core_pipeline::prepass::DepthPrepass);
         }
     }
@@ -411,42 +411,42 @@ fn page_ready(mut frames: Local<u32>, mut told: Local<bool>) {
     }
 }
 
-/// The kiosk's schedule.
-fn kiosk_systems(app: &mut App) {
+/// The session's schedule.
+fn session_systems(app: &mut App) {
     // Since bevy_egui 0.42 the interface is drawn only inside the egui pass
     // (`EguiPrimaryContextPass`, in `PostUpdate`), no longer in `Update`
-    // before `kiosk::step`: what is clicked there reaches `step` on the next frame.
-    app.add_systems(bevy_egui::EguiPrimaryContextPass, kiosk::ui::draw.run_if(in_state(AppState::Playing)));
+    // before `session::step`: what is clicked there reaches `step` on the next frame.
+    app.add_systems(bevy_egui::EguiPrimaryContextPass, session::ui::draw.run_if(in_state(AppState::Playing)));
     // full screen (F11, the button) and the interface's size saved at the last visit
-    app.add_systems(Startup, kiosk::display::load);
-    app.add_systems(Update, kiosk::display::toggle_system);
+    app.add_systems(Startup, session::display::load);
+    app.add_systems(Update, session::display::toggle_system);
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_systems(bevy_egui::EguiPrimaryContextPass, kiosk::ui::fps.after(kiosk::ui::draw).run_if(in_state(AppState::Playing)));
+    app.add_systems(bevy_egui::EguiPrimaryContextPass, session::ui::fps.after(session::ui::draw).run_if(in_state(AppState::Playing)));
     #[cfg(target_arch = "wasm32")]
     app.add_systems(Update, page_ready.run_if(in_state(AppState::Playing)));
     app.add_systems(Update, near_cover::update.run_if(in_state(AppState::Playing)));
-    app.add_systems(Update, kiosk::view::curtain.after(sky::update_sky).run_if(in_state(AppState::Playing)));
+    app.add_systems(Update, session::view::curtain.after(sky::update_sky).run_if(in_state(AppState::Playing)));
     app.add_systems(
         Update,
         (
-            kiosk::launch.run_if(in_state(AppState::SelectingScenario)),
-            (kiosk::step, kiosk::snap::drive, kiosk::view::camera.run_if(map_camera_allowed), kiosk::snap::hold, playtest::observe)
+            session::launch.run_if(in_state(AppState::SelectingScenario)),
+            (session::step, session::snap::drive, session::view::camera.run_if(map_camera_allowed), session::snap::hold, playtest::observe)
                 .chain()
                 .run_if(in_state(AppState::Playing)),
-            (kiosk::photo::apply_lens, kiosk::photo::capture)
+            (session::photo::apply_lens, session::photo::capture)
                 .chain()
-                .after(kiosk::snap::hold)
+                .after(session::snap::hold)
                 .after(quality_live::apply_live)
                 .run_if(in_state(AppState::Playing)),
-            kiosk::snap::hide_marks
-                .after(kiosk::pins::update)
-                .after(kiosk::marks::update_teams)
+            session::snap::hide_marks
+                .after(session::pins::update)
+                .after(session::marks::update_teams)
                 .after(forecast_view::update)
                 .run_if(in_state(AppState::Playing)),
-            (fire_view::reset, buildings::reset, overlays::reset, units::reset, kiosk::marks::reset)
-                .after(kiosk::step)
+            (fire_view::reset, buildings::reset, overlays::reset, units::reset, session::marks::reset)
+                .after(session::step)
                 .run_if(in_state(AppState::Playing)),
-            fire_ahead::update.after(kiosk::step).before(fire_view::update_fire_map).run_if(in_state(AppState::Playing)),
+            fire_ahead::update.after(session::step).before(fire_view::update_fire_map).run_if(in_state(AppState::Playing)),
             (
                 fire_view::update_fire_map,
                 fire_view::update_flames,
@@ -459,18 +459,18 @@ fn kiosk_systems(app: &mut App) {
                 units::sync_orders,
                 units::update_work_overlay,
                 units::animate_spray,
-                kiosk::marks::update_hexes,
-                kiosk::marks::update_orders,
-                kiosk::marks::update_district_zone,
-                kiosk::marks::update_closed,
-                kiosk::marks::update_teams,
-                kiosk::marks::bob_zone,
-                kiosk::pins::update,
+                session::marks::update_hexes,
+                session::marks::update_orders,
+                session::marks::update_district_zone,
+                session::marks::update_closed,
+                session::marks::update_teams,
+                session::marks::bob_zone,
+                session::pins::update,
             )
                 .after(fire_view::reset)
                 .after(buildings::reset)
                 .after(units::reset)
-                .after(kiosk::marks::reset)
+                .after(session::marks::reset)
                 .run_if(in_state(AppState::Playing)),
         ),
     );

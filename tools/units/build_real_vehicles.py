@@ -1,6 +1,6 @@
 """Run with: Blender --background --python tools/units/build_real_vehicles.py
 
-The realistic style (`KIOSK_SCANS=1`, `models::scans()`): the teams' AIB
+The realistic style (`ROCCA_SCANS=1`, `models::scans()`): the teams' AIB
 engines and the boats of the port and the open sea, in place of the toy-like
 models of `scripts/build_unit_models.py` and `scripts/build_island_models.py`.
 Modelled here from primitives (no downloaded meshes: Poly Haven has no modern

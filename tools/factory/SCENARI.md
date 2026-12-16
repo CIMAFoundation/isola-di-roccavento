@@ -1,7 +1,7 @@
 # Suite di ricerca scenari
 
 La suite usa `rocca::Game` da terminale: non avvia Bevy, non invia input, non apre
-finestre, non riavvia processi e non scrive nei dati o nella classifica del kiosk.
+finestre, non riavvia processi e non scrive nei dati o nella classifica del session.
 Una simulazione alla volta, compilazione con un job. `nice -n 15` richiede priorità
 ridotta al sistema; alcuni sandbox la negano.
 
@@ -56,7 +56,7 @@ del borgo. Considera fiamme osservate e cambio di vento annunciato nel bollettin
 assegna le squadre in base agli ETA, conserva gli incarichi già adatti e usa punti
 stradali arretrati rispetto al fronte. Restano 15 spostamenti e 4 evacuazioni e
 valgono tutte le regole di pausa del gioco. Non legge stati futuri del fuoco.
-È una politica di prova headless, **non un automatismo aggiunto al kiosk**. Le
+È una politica di prova headless, **non un automatismo aggiunto al session**. Le
 configurazioni esportate restano `Case` nativi e i piani sono ordini eseguibili dal
 giocatore. L'altra politica adattiva mantiene la prova al centro dei borghi, con
 assegnazione per ETA e posizioni arretrate; entrambi i metodi sono tracciati nelle
@@ -164,7 +164,7 @@ essiccamento. Il runner applica queste storie anche prima della segnalazione e
 non usa l'ensemble. Per queste ricette resta l'indice originale
 `persone + 2 × case + ettari / 10`; non vengono esportate come casi nativi giocabili.
 
-## Immagini comparative senza aprire il kiosk
+## Immagini comparative senza aprire il session
 
 ```sh
 cargo run --offline --release -p rocca --example scenario_maps -j 1 -- results/scenario-impacts/focused/variety-cases.json results/scenario-impacts/focused/images/data 2

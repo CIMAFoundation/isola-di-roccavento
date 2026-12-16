@@ -7,7 +7,7 @@ pass was low-susceptibility broadleaf (class 4), and no fire reached both
 sides of the massif. Only vegetated cells change: roads, clearings and the
 rocca's ring stay as they are.
 
-The kiosk draws the vegetation from `fuel.i32`, so the band must look grown,
+The session draws the vegetation from `fuel.i32`, so the band must look grown,
 not painted: its width wanders (fractal noise on the distance to the path),
 the edge is a ragged fringe of medium macchia (class 8) thinning into the old
 wood, and a few islands of the old wood stand inside it. The core along the

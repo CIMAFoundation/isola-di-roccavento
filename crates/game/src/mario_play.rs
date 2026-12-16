@@ -143,7 +143,7 @@ impl Plugin for PlayPlugin {
             (update, animate).chain().run_if(in_state(AppState::Playing)),
         )
         // egui draws only in its pass (bevy_egui 0.42+)
-        .add_systems(bevy_egui::EguiPrimaryContextPass, panel.after(crate::kiosk::ui::draw).run_if(in_state(AppState::Playing)));
+        .add_systems(bevy_egui::EguiPrimaryContextPass, panel.after(crate::session::ui::draw).run_if(in_state(AppState::Playing)));
     }
 }
 
@@ -209,7 +209,7 @@ fn glow(r: f32, g: f32, b: f32, alpha: f32) -> StandardMaterial {
 
 fn record_path() -> Option<std::path::PathBuf> {
     // like the scores: a test run with its own scores file leaves the home alone
-    if cfg!(target_arch = "wasm32") || std::env::var_os("KIOSK_SCORES").is_some() {
+    if cfg!(target_arch = "wasm32") || std::env::var_os("ROCCA_SCORES").is_some() {
         return None;
     }
     let home = std::env::var_os("HOME")?;

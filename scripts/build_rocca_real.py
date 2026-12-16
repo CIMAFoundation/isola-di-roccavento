@@ -1,7 +1,7 @@
 """Run with:
     /Applications/Blender.app/Contents/MacOS/Blender --background --python scripts/build_rocca_real.py
 
-The rocca for the realistic look (`KIOSK_SCANS=1`, 2026-11-06), baked to
+The rocca for the realistic look (`ROCCA_SCANS=1`, 2026-11-06), baked to
 `assets/models/rocca_scans.json` in the layout of `island.json`. It is the
 rocca of `scripts/build_island_models.py`, built by the same code with the
 same random draws (so the crag under it, `rocca_roccia`, is the very same and

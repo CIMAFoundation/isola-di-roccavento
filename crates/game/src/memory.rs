@@ -4,8 +4,8 @@
 //! builds the lighter scene of `quality::Graphics::RISPARMIO` when the machine
 //! has at most `LOW_RAM_GIB` of RAM and nobody chose a level.
 //!
-//! `KIOSK_MEMORY=risparmio|normale` forces either way (tests, or by hand).
-//! Never in the browser (the page chooses) nor with `KIOSK_SNAP`.
+//! `ROCCA_MEMORY=risparmio|normale` forces either way (tests, or by hand).
+//! Never in the browser (the page chooses) nor with `ROCCA_SNAP`.
 //!
 //! Until 2026-11-02 a launch that did not end (a crash, a kill) also made the
 //! next ones light, until a level was chosen in F2: removed at the user's
@@ -19,7 +19,7 @@ const LOW_RAM_GIB: f64 = 8.5;
 pub enum Short {
     /// Little RAM: build less, the live level stays the player's or the adaptive one.
     Ram,
-    /// `KIOSK_MEMORY=risparmio`: build less and start from «bassa».
+    /// `ROCCA_MEMORY=risparmio`: build less and start from «bassa».
     Forced,
 }
 
@@ -32,12 +32,12 @@ fn total_ram_gib() -> Option<f64> {
 
 /// Called once at launch, before the scene is built: why to build less, if at all.
 pub fn begin(level_chosen: bool) -> Option<Short> {
-    if std::env::var_os("KIOSK_SNAP").is_some() {
+    if std::env::var_os("ROCCA_SNAP").is_some() {
         return None;
     }
-    let short = decide(level_chosen, std::env::var("KIOSK_MEMORY").ok().as_deref(), total_ram_gib);
+    let short = decide(level_chosen, std::env::var("ROCCA_MEMORY").ok().as_deref(), total_ram_gib);
     match short {
-        Some(Short::Forced) => bevy::log::info!("memoria: KIOSK_MEMORY=risparmio, scena leggera e grafica bassa"),
+        Some(Short::Forced) => bevy::log::info!("memoria: ROCCA_MEMORY=risparmio, scena leggera e grafica bassa"),
         Some(Short::Ram) => bevy::log::info!("memoria: poca RAM, scena leggera"),
         None => {}
     }

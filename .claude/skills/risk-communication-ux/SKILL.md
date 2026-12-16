@@ -125,7 +125,7 @@ cause agli ordini senza una traccia che le dimostri.
 ## 8. Verifica
 
 Ogni modifica visiva si guarda in immagine: screenshot di stati arbitrari, senza giocare
-(in Roccavento `KIOSK_SNAP`: vedi `CLAUDE.md`). Si scatta **anche non nadirale**, da più
+(in Roccavento `ROCCA_SNAP`: vedi `CLAUDE.md`). Si scatta **anche non nadirale**, da più
 angoli, e con la UI spenta (`ui=0,marks=0,iso=0`) quando si giudica la scena. Si
 controllano desktop e telefono, verticale e orizzontale, almeno una lingua lunga e il
 testo grande; una prova si fa con il solo gamepad. Nel resoconto si dice quali

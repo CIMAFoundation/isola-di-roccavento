@@ -1,6 +1,6 @@
-//! Video recording (user, 2026-10-30), for demos: a `KIOSK_SNAP` state with
+//! Video recording (user, 2026-10-30), for demos: a `ROCCA_SNAP` state with
 //! `rec=<seconds>` is filmed instead of photographed, picture and sound, into
-//! `<KIOSK_SNAP>/<name>.mp4` (needs `ffmpeg` on the PATH).
+//! `<ROCCA_SNAP>/<name>.mp4` (needs `ffmpeg` on the PATH).
 //!
 //! The game runs on a fixed clock while filming: every frame is 1/30 s (`fps`)
 //! of game time however long it takes to draw, so the video is smooth on any
@@ -51,11 +51,11 @@ mod native {
     use super::RUNNING;
 
     /// Frames per second of the video, and of the game's clock while
-    /// filming: 30, or `KIOSK_REC_FPS` (what a screen at 60 or 120 Hz
+    /// filming: 30, or `ROCCA_REC_FPS` (what a screen at 60 or 120 Hz
     /// shows between two frames of a video at 30 is not in it).
     pub fn fps() -> u32 {
         static FPS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-        *FPS.get_or_init(|| std::env::var("KIOSK_REC_FPS").ok().and_then(|v| v.parse().ok()).filter(|f| (1..=240).contains(f)).unwrap_or(30))
+        *FPS.get_or_init(|| std::env::var("ROCCA_REC_FPS").ok().and_then(|v| v.parse().ok()).filter(|f| (1..=240).contains(f)).unwrap_or(30))
     }
     /// The sound's sample rate (`sfx::RATE`).
     pub const RATE: u32 = sfx::RATE;
@@ -130,10 +130,10 @@ mod native {
             if job.asked < job.frames {
                 let index = job.asked;
                 let video = job.video.clone();
-                // `KIOSK_REC_PNG`: every frame also as a lossless picture,
+                // `ROCCA_REC_PNG`: every frame also as a lossless picture,
                 // `<name>_frames/f0000.png`, for frame-by-frame comparisons
                 // (the video's B-frames blur one frame in two)
-                let png = std::env::var_os("KIOSK_REC_PNG").map(|_| PathBuf::from(format!("{}_frames", job.path.display())));
+                let png = std::env::var_os("ROCCA_REC_PNG").map(|_| PathBuf::from(format!("{}_frames", job.path.display())));
                 commands.spawn(Screenshot::image(target.clone())).observe(move |shot: On<ScreenshotCaptured>| {
                     let Ok(img) = shot.image.clone().try_into_dynamic() else { return };
                     let rgba = img.to_rgba8();

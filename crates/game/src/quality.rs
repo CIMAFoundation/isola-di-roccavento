@@ -8,22 +8,22 @@
 //! pass or shrinks one; none changes the simulation, the picking or what the
 //! UI shows.
 //!
-//! `KIOSK_QUALITY=alta|media|bassa` picks a preset (default `alta`, the look
-//! as authored). `KIOSK_GFX` then overrides single knobs, for tuning on the
-//! kiosk machine: `KIOSK_GFX=-dof,-bloom,msaa=1,cascades=2,shadow=1500,veg=0.3,lod=800`.
+//! `ROCCA_QUALITY=alta|media|bassa` picks a preset (default `alta`, the look
+//! as authored). `ROCCA_GFX` then overrides single knobs, for tuning on the
+//! slow machine: `ROCCA_GFX=-dof,-bloom,msaa=1,cascades=2,shadow=1500,veg=0.3,lod=800`.
 //!
 //! Extra switches for A/B tests of the GPU cost (defaults leave the look as it
 //! is in every preset): `-terrain_shadows` stops the terrain casting shadows
 //! (it still receives them; applies live), `terrain_stride=2|4` draws the native
 //! terrain at every 2nd/4th sample (applies from the next launch), e.g.
-//! `KIOSK_FPS=1 KIOSK_GFX=-terrain_shadows,terrain_stride=2`.
+//! `ROCCA_FPS=1 ROCCA_GFX=-terrain_shadows,terrain_stride=2`.
 //!
 //! Antialiasing: `alta` MSAA 4×, `media` SMAA, `bassa` none; the operator bar
 //! chooses it apart too (saved in `~/.rocca_ventosa/antialiasing.txt`, dropped
-//! when a level is picked), `KIOSK_GFX=smaa,msaa=1` from the environment.
+//! when a level is picked), `ROCCA_GFX=smaa,msaa=1` from the environment.
 //!
 //! The operator bar (F2) also picks the preset, live and saved in
-//! `~/.rocca_ventosa/grafica.txt` (`KIOSK_QUALITY` still wins). Everything
+//! `~/.rocca_ventosa/grafica.txt` (`ROCCA_QUALITY` still wins). Everything
 //! changes at once except the share of plants planted and the radius of the
 //! near ground cover (`cover=<m>`, `-cover`), which are drawn when
 //! the scene is built: it applies from the next launch.
@@ -96,7 +96,7 @@ impl Graphics {
         shadow_distance: 4000.0,
         shadow_map: 2048,
         // 2026-11-04: twice the plants (a closed wood); +3 ms of GPU at 4x the
-        // pixels, measured with `KIOSK_SNAP_BENCH`
+        // pixels, measured with `ROCCA_SNAP_BENCH`
         vegetation: if WEBGL2 { 0.12 } else { 1.0 },
         lod_m: 1400.0,
         terrain_shadows: true,
@@ -192,8 +192,8 @@ impl Graphics {
         Graphics::from_env().lod_m <= Graphics::BASSA.lod_m
     }
 
-    /// The preset from `KIOSK_QUALITY`, then the `KIOSK_GFX` overrides, then
-    /// the old `KIOSK_VEG_DENSITY` (which still wins for the vegetation).
+    /// The preset from `ROCCA_QUALITY`, then the `ROCCA_GFX` overrides, then
+    /// the old `ROCCA_VEG_DENSITY` (which still wins for the vegetation).
     /// In the browser the page decides (`window.roccaProfile`, see `web/index.html`).
     pub fn from_env() -> Graphics {
         if cfg!(target_arch = "wasm32") {
@@ -217,13 +217,13 @@ impl Graphics {
             if WEBGL2 && web_param("scans").as_deref() != Some("0") {
                 g = Graphics { lod_m: Graphics::BASSA.lod_m, lobes: false, vegetation: g.vegetation.max(Graphics::BASSA.vegetation), ..g };
             }
-            // `?gfx=` as `KIOSK_GFX`, e.g. `veg=0,terrain_stride=8`
+            // `?gfx=` as `ROCCA_GFX`, e.g. `veg=0,terrain_stride=8`
             if let Some(spec) = web_param("gfx") {
                 g.apply(&spec);
             }
             return g;
         }
-        let name = std::env::var("KIOSK_QUALITY").ok().or_else(saved);
+        let name = std::env::var("ROCCA_QUALITY").ok().or_else(saved);
         let mut g = match name.as_deref() {
             // "auto" starts from the top; `adaptive` brings it down if it must
             Some("bassa" | "low") => Graphics::BASSA,
@@ -234,23 +234,23 @@ impl Graphics {
         if let Some(aa) = saved_aa() {
             g.set_aa(&aa);
         }
-        if let Ok(spec) = std::env::var("KIOSK_GFX") {
+        if let Ok(spec) = std::env::var("ROCCA_GFX") {
             g.apply(&spec);
         }
-        if let Some(v) = std::env::var("KIOSK_VEG_DENSITY").ok().and_then(|v| v.parse().ok()) {
+        if let Some(v) = std::env::var("ROCCA_VEG_DENSITY").ok().and_then(|v| v.parse().ok()) {
             g.vegetation = v;
         }
         g
     }
 
     /// Whether the level follows the machine (`adaptive`): the default, unless a
-    /// level was chosen by hand (`KIOSK_QUALITY`, `KIOSK_GFX`, a level saved from
+    /// level was chosen by hand (`ROCCA_QUALITY`, `ROCCA_GFX`, a level saved from
     /// the operator bar, `?q=` in the browser), a snapshot is being taken, or
-    /// `KIOSK_ADAPT=0`.
+    /// `ROCCA_ADAPT=0`.
     /// A level was chosen by hand (the environment or F2), not left to `adaptive`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn chosen() -> bool {
-        ["KIOSK_QUALITY", "KIOSK_GFX", "KIOSK_VEG_DENSITY"].iter().any(|k| std::env::var_os(k).is_some())
+        ["ROCCA_QUALITY", "ROCCA_GFX", "ROCCA_VEG_DENSITY"].iter().any(|k| std::env::var_os(k).is_some())
             || !matches!(saved().as_deref(), None | Some("auto"))
     }
 
@@ -258,12 +258,12 @@ impl Graphics {
         if cfg!(target_arch = "wasm32") {
             return !web_forced();
         }
-        // KIOSK_ADAPT=1 keeps it on even then: to watch it in a snapshot run
-        if std::env::var("KIOSK_ADAPT").as_deref() == Ok("1") {
+        // ROCCA_ADAPT=1 keeps it on even then: to watch it in a snapshot run
+        if std::env::var("ROCCA_ADAPT").as_deref() == Ok("1") {
             return true;
         }
         let off = |k: &str| std::env::var_os(k).is_some();
-        if off("KIOSK_QUALITY") || off("KIOSK_GFX") || off("KIOSK_SNAP") || std::env::var("KIOSK_ADAPT").as_deref() == Ok("0") {
+        if off("ROCCA_QUALITY") || off("ROCCA_GFX") || off("ROCCA_SNAP") || std::env::var("ROCCA_ADAPT").as_deref() == Ok("0") {
             return false;
         }
         matches!(saved().as_deref(), None | Some("auto"))
@@ -295,7 +295,7 @@ impl Graphics {
                 ("cover", None) => self.cover_m = if on { Graphics::ALTA.cover_m } else { 0.0 },
                 ("scale", Some(s)) => self.render_scale = s.clamp(0.25, 1.0),
                 ("lobes", _) => self.lobes = on,
-                _ => warn!("KIOSK_GFX: «{item}» non riconosciuto"),
+                _ => warn!("ROCCA_GFX: «{item}» non riconosciuto"),
             }
         }
     }

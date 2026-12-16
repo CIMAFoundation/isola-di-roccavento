@@ -1,4 +1,4 @@
-Texture fotografiche degli edifici e delle rocce (2026-11-06), usate con KIOSK_SCANS=1
+Texture fotografiche degli edifici e delle rocce (2026-11-06), usate con ROCCA_SCANS=1
 (crates/game/src/materials/masonry.rs). Tutte CC0 (pubblico dominio), da Poly Haven:
 
 - plaster_*.png: "Painted Plaster Wall", Amal Kumar

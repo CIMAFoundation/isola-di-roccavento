@@ -1,4 +1,4 @@
-//! Baked rock made credible for the realistic look (`KIOSK_SCANS=1`,
+//! Baked rock made credible for the realistic look (`ROCCA_SCANS=1`,
 //! 2026-11-06): the crag under the rocca is a heightfield of 3 m cells and
 //! stacked prisms of six to eight sides, and with photographed rock on it the
 //! facets and the straight prism edges read as low-poly. [`refine`] welds the

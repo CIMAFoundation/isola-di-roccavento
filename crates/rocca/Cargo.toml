@@ -3,7 +3,7 @@ name = "rocca"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Rocca Ventosa: the one simulation and gameplay authority (priorities, coordinator, civil orders, plans), shared by the headless runner and the kiosk"
+description = "Rocca Ventosa: the one simulation and gameplay authority (priorities, coordinator, civil orders, plans), shared by the headless runner and the game"
 
 [dependencies]
 datafs.workspace = true

@@ -25,4 +25,4 @@ Rigenerazione:
 .venv/bin/python tools/scenario_factory.py publish
 ```
 
-Il gioco, il runner headless (`target/release/rocca`) e il kiosk (`target/release/game`) leggono tutti questa cartella attraverso `rocca::Game`.
+Il gioco, il runner headless (`target/release/rocca`) e il session (`target/release/game`) leggono tutti questa cartella attraverso `rocca::Game`.

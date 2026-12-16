@@ -1,6 +1,6 @@
 """Village layout: houses aligned to the streets, clear of them and of each other (2026-10-16).
 
-The houses of the six villages were scattered at random angles. The kiosk draws
+The houses of the six villages were scattered at random angles. The session draws
 every footprint at `visual_scale::BUILDING_FOOTPRINT` (1.9x), so a house on a
 ring of 12 x 9 m stands 23 x 17 m on screen: houses overlapped each other and
 the streets. This script re-lays them out on the rendered size:

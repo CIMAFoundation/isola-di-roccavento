@@ -1,5 +1,5 @@
 // Photographed masonry (`materials/masonry.rs`): the buildings and the
-// landmarks when the plants are scans (`KIOSK_SCANS=1`, 2026-11-06). Lime
+// landmarks when the plants are scans (`ROCCA_SCANS=1`, 2026-11-06). Lime
 // plaster, clay roof tiles and rubble stone from Poly Haven (CC0), mapped in
 // world metres on the faces' own axes: along the wall and up it, along the
 // eave and up the slope. The vertex colour stays the tint, so the fire's

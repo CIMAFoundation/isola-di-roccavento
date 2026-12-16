@@ -240,7 +240,7 @@ pub struct Adaptive {
     written: Graphics,
     saved_step: usize,
     /// Whether the rung is read at launch and remembered: not in a snapshot
-    /// run (`KIOSK_ADAPT=1`), which starts from the top and leaves the
+    /// run (`ROCCA_ADAPT=1`), which starts from the top and leaves the
     /// player's saved rung alone.
     persist: bool,
 }
@@ -248,7 +248,7 @@ pub struct Adaptive {
 impl Adaptive {
     pub fn new(top: Graphics) -> Self {
         let ladder = ladder(top);
-        let persist = std::env::var_os("KIOSK_SNAP").is_none();
+        let persist = std::env::var_os("ROCCA_SNAP").is_none();
         let start = if persist { crate::quality::saved_step().unwrap_or(0) } else { 0 };
         let ctl = Controller::new(ladder.len(), start);
         let written = rung(&ladder, ctl.step, &top);
@@ -290,13 +290,13 @@ pub fn resettle(auto: Option<ResMut<Adaptive>>) {
 
 pub fn adapt(
     time: Res<Time<Real>>,
-    kiosk: Option<Res<crate::kiosk::Kiosk>>,
+    session: Option<Res<crate::session::Session>>,
     auto: Option<ResMut<Adaptive>>,
     mut gfx: ResMut<Graphics>,
     mut commands: Commands,
 ) {
     let Some(mut auto) = auto else { return };
-    if kiosk.is_some_and(|k| k.photo.is_some()) {
+    if session.is_some_and(|k| k.photo.is_some()) {
         return;
     }
     if *gfx != auto.written {

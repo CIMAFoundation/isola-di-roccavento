@@ -71,26 +71,26 @@ const FAR_TONGUES_M: f32 = 450.0;
 /// flaming band, which have thickness and break into licks and wisps.
 /// WebGL2 has no 3D textures worth the cost on phones.
 ///
-/// **Off since 2026-11-05**, an experiment: measured with `KIOSK_SNAP_BENCH`
+/// **Off since 2026-11-05**, an experiment: measured with `ROCCA_SNAP_BENCH`
 /// at 4x the pixels the smoke volumes took the frame from 20 to 76 ms on
 /// the play camera and from 26 to 136 ms at 700 m from the fire, the
 /// flame volumes added 5–10 ms up close, and neither looked better than
 /// the billboards (a dithered carpet of fire, a dark stain of smoke).
-/// `KIOSK_VOLUMI=scatole` turns them on, for a comparison (`=1` is the
+/// `ROCCA_VOLUMI=scatole` turns them on, for a comparison (`=1` is the
 /// screen-space march, `fire_volumetric`).
 pub const VOLUMES: bool = !crate::quality::WEBGL2;
 
-/// Whether the volumes are drawn: only with `KIOSK_VOLUMI=scatole`, where built in.
+/// Whether the volumes are drawn: only with `ROCCA_VOLUMI=scatole`, where built in.
 pub fn volumes_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| VOLUMES && std::env::var("KIOSK_VOLUMI").is_ok_and(|v| v == "scatole"))
+    *ON.get_or_init(|| VOLUMES && std::env::var("ROCCA_VOLUMI").is_ok_and(|v| v == "scatole"))
 }
 
-/// Whether the smoke is a volume: with the flames', unless `KIOSK_FUMO=0`
+/// Whether the smoke is a volume: with the flames', unless `ROCCA_FUMO=0`
 /// (the puffs, as on WebGL2).
 pub fn smoke_volumes_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| volumes_on() && std::env::var("KIOSK_FUMO").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| volumes_on() && std::env::var("ROCCA_FUMO").map_or(true, |v| v != "0"))
 }
 
 /// The puffs' roll forward from an empty state (`update_flames`): steps and
@@ -98,9 +98,9 @@ pub fn smoke_volumes_on() -> bool {
 const PREROLL_STEPS: usize = 45;
 const PREROLL_DT_S: f32 = 1.0;
 
-/// Metres a step of the march, up close (`KIOSK_VOL_PASSO`, for the bench).
+/// Metres a step of the march, up close (`ROCCA_VOL_PASSO`, for the bench).
 fn vol_step_m() -> f32 {
-    std::env::var("KIOSK_VOL_PASSO").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0)
+    std::env::var("ROCCA_VOL_PASSO").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0)
 }
 /// Nearer than `VOL_FULL_M` to the eye the volumes alone burn; past
 /// `VOL_END_M` the tongues alone. Between, the tongues grow as the volumes
@@ -1344,7 +1344,7 @@ fn plant_torches(flames: &mut QuadBuilder, torches: &[crate::vegetation::torch::
     }
 }
 
-/// The plants' flames in the plant lab (`veg_lab`, `KIOSK_PIANTE`): the same
+/// The plants' flames in the plant lab (`veg_lab`, `ROCCA_PIANTE`): the same
 /// [`plant_torches`] the island draws, with no fire map and no front.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct LabTorchesPlugin;

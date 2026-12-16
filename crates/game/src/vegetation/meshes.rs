@@ -178,7 +178,7 @@ pub fn variety_mesh(name: &'static str, tier: Tier) -> PlantMesh {
         }
     }
     // a scanned plant past its `lod2`: in boxes, fine then coarse, made of
-    // that level; `KIOSK_SCAN_FAR=grumi`: the cards and the lumps it was
+    // that level; `ROCCA_SCAN_FAR=grumi`: the cards and the lumps it was
     // before, to compare
     if let (Tier::Proxy | Tier::Far, false) = (tier, far_lumps()) {
         if let (Some((vertices, indices, leaf_rgb)), Some(cards)) = (level("lod2"), cards()) {
@@ -276,13 +276,13 @@ const CYPRESS_CORE_SHADE: f32 = 0.75;
 /// leaves (height of the crown's foot, of its top, radius at its widest;
 /// model units, stretched as the plant is drawn) and their colour, as
 /// [`scan_leaf_colour`]. `None` for any other plant, and for the cypress
-/// without the scans (its authored model). `KIOSK_CYPRESS_CORE=0`: none,
+/// without the scans (its authored model). `ROCCA_CYPRESS_CORE=0`: none,
 /// the cypress as it was before the column (for a before/after).
 fn cypress_core_of(name: &'static str) -> Option<([f32; 3], [f32; 3])> {
     if name.rsplit_once('_').map(|(s, _)| s) != Some("cypress") {
         return None;
     }
-    if cfg!(not(target_arch = "wasm32")) && std::env::var("KIOSK_CYPRESS_CORE").as_deref() == Ok("0") {
+    if cfg!(not(target_arch = "wasm32")) && std::env::var("ROCCA_CYPRESS_CORE").as_deref() == Ok("0") {
         return None;
     }
     let plant = crate::models::scan_of(name)?;
@@ -308,12 +308,12 @@ fn cypress_core_of(name: &'static str) -> Option<([f32; 3], [f32; 3])> {
     Some(([foot, top, best.max(0.02)], scan_leaf_colour(name)?))
 }
 
-/// `KIOSK_SCAN_FAR=grumi`: a scanned plant far away as the lumps it was
+/// `ROCCA_SCAN_FAR=grumi`: a scanned plant far away as the lumps it was
 /// until 2026-11-06 ([`Builder::scan_lumps`]), not in boxes
 /// ([`Builder::scan_voxels`]): to compare the two.
 fn far_lumps() -> bool {
     static LUMPS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *LUMPS.get_or_init(|| std::env::var("KIOSK_SCAN_FAR").is_ok_and(|v| v == "grumi"))
+    *LUMPS.get_or_init(|| std::env::var("ROCCA_SCAN_FAR").is_ok_and(|v| v == "grumi"))
 }
 
 /// About how tall the scatter plants a variety (m, `scatter`): a shrub, a
@@ -1242,7 +1242,7 @@ mod tests {
     #[test]
     fn proxies_are_cheap_and_face_out() {
         for name in every_variety() {
-            // a scanned plant's: boxes, fine and coarse (with `KIOSK_SCANS=1`)
+            // a scanned plant's: boxes, fine and coarse (with `ROCCA_SCANS=1`)
             if crate::models::scan_of(name).is_some() {
                 let model = variety_mesh(name, Tier::Full).triangles();
                 for (tier, grain) in [(Tier::Proxy, VOXELS_FINE), (Tier::Far, VOXELS_COARSE)] {

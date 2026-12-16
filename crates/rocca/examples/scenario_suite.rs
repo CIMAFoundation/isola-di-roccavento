@@ -1,5 +1,5 @@
 //! Headless scenario probe. JSON request on stdin, JSON result on stdout.
-//! Weather histories are experimental inputs; no kiosk data is changed.
+//! Weather histories are experimental inputs; no session data is changed.
 use anyhow::{ensure, Context, Result};
 use fire::Weather;
 use rocca::{district, Case, Game, Territory, STEP_S};

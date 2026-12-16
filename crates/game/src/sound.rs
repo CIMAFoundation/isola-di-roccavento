@@ -27,8 +27,8 @@ use rocca::{Axial, Kind};
 use sfx::{Bed, Cue, Layer, Levels};
 
 use crate::camera::OrbitCamera;
-use crate::kiosk::screens;
-use crate::kiosk::{Kiosk, Phase};
+use crate::session::screens;
+use crate::session::{Session, Phase};
 use crate::sim::{Sim, SimRestarted};
 
 pub struct SoundPlugin;
@@ -40,8 +40,8 @@ impl Plugin for SoundPlugin {
             .insert_resource(AudioPrefs::load())
             .init_resource::<Heard>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (decode_beds, ambience, cues.after(crate::kiosk::step)))
-            .add_systems(bevy_egui::EguiPrimaryContextPass, clicks.after(crate::kiosk::ui::draw));
+            .add_systems(Update, (decode_beds, ambience, cues.after(crate::session::step)))
+            .add_systems(bevy_egui::EguiPrimaryContextPass, clicks.after(crate::session::ui::draw));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Last, record_audio.run_if(crate::record::running));
     }
@@ -275,9 +275,9 @@ fn mono<S: Source<Item = f32>>(source: S) -> (Vec<f32>, u32) {
 /// (some tens of ms each in the browser) never all lands on one frame.
 /// Not during the opening: its jingle is playing, and on the web a long
 /// frame starves the game's audio.
-fn decode_beds(pending: Option<ResMut<PendingBeds>>, sounds: Option<Res<Sounds>>, kiosk: Option<Res<Kiosk>>) {
+fn decode_beds(pending: Option<ResMut<PendingBeds>>, sounds: Option<Res<Sounds>>, session: Option<Res<Session>>) {
     let (Some(mut pending), Some(sounds)) = (pending, sounds) else { return };
-    if kiosk.is_some_and(|k| k.phase == Phase::Intro && k.opening.is_some()) {
+    if session.is_some_and(|k| k.phase == Phase::Intro && k.opening.is_some()) {
         return;
     }
     let Some((bed, source)) = pending.0.pop() else { return };
@@ -474,7 +474,7 @@ fn ambience(
     prefs: Res<AudioPrefs>,
     sounds: Option<Res<Sounds>>,
     sim: Option<Res<Sim>>,
-    kiosk: Option<Res<Kiosk>>,
+    session: Option<Res<Session>>,
     global: Res<bevy::audio::GlobalVolume>,
     cams: Query<(&OrbitCamera, &GlobalTransform), Without<crate::camera::AuxiliaryCamera>>,
     mut heard: ResMut<Heard>,
@@ -488,7 +488,7 @@ fn ambience(
     let tau = if ducked { 0.05 } else { 0.4 };
     h.duck += (f32::from(u8::from(ducked)) - h.duck) * (1.0 - (-time.delta_secs() / tau).exp());
     let duck = 1.0 - sfx::DUCK * h.duck;
-    let (Some(sim), Some(kiosk), Ok((cam, view))) = (sim, kiosk, cams.single()) else {
+    let (Some(sim), Some(session), Ok((cam, view))) = (sim, session, cams.single()) else {
         sounds.levels.set(Layer::Volume, 0.0);
         return;
     };
@@ -507,7 +507,7 @@ fn ambience(
     // 10 dB under a fire at full, -32 LUFS at 35 km/h
     let wind = (0.25 + 0.75 * w.wind_speed_kmh as f32 / 35.0).min(1.0) * close * 0.3;
     let sea = water.powf(0.7) * close;
-    let pause = sim.paused() && matches!(kiosk.phase, Phase::Tutorial | Phase::Gioco);
+    let pause = sim.paused() && matches!(session.phase, Phase::Tutorial | Phase::Gioco);
     // the ambience stays under the cues: half the chosen volume. Mario hears
     // it too (user, 2026-10-30): his camera is the orbit camera, close to him.
     let gain = 0.5 * prefs.ambience_gain();
@@ -536,7 +536,7 @@ fn ambience(
         }
         newest = newest.max(c.started);
         let env = (age / CICADA_FADE_S).min((CICADA_S - age) / CICADA_FADE_S).clamp(0.0, 1.0);
-        // a sink's own volume leaves out the global one (0 under KIOSK_SNAP)
+        // a sink's own volume leaves out the global one (0 under ROCCA_SNAP)
         c.level = env * life;
         sink.set_volume(Volume::Linear(c.level * global.volume.to_linear()));
     }
@@ -716,13 +716,13 @@ fn cues(
     prefs: Res<AudioPrefs>,
     sounds: Option<Res<Sounds>>,
     sim: Option<Res<Sim>>,
-    kiosk: Option<Res<Kiosk>>,
+    session: Option<Res<Session>>,
     clips: Res<Assets<Clip>>,
     files: Res<Assets<AudioSource>>,
     mut restarted: MessageReader<SimRestarted>,
     mut heard: ResMut<Heard>,
 ) {
-    let (Some(sounds), Some(sim), Some(k)) = (sounds, sim, kiosk) else { return };
+    let (Some(sounds), Some(sim), Some(k)) = (sounds, sim, session) else { return };
     let h = &mut *heard;
     let restart = restarted.read().count() > 0 || sim.chat.len() < h.chat || sim.evac.runs.len() < h.runs;
     let hexes: Vec<_> = sim.teams.iter().map(|t| t.hex).collect();
@@ -792,7 +792,7 @@ const JINGLE_VOLUME: f32 = 0.5;
 /// 2026-11-02: the cadence went late, and on the web it crackled): on the web
 /// the browser plays them itself, sample-exact, away from the game's frames.
 /// An opening skipped at once (a phone) hears the cadence alone.
-fn jingle(commands: &mut Commands, sounds: &Sounds, files: &Assets<AudioSource>, prefs: &AudioPrefs, h: &mut Heard, k: &Kiosk) {
+fn jingle(commands: &mut Commands, sounds: &Sounds, files: &Assets<AudioSource>, prefs: &AudioPrefs, h: &mut Heard, k: &Session) {
     let opening = if k.phase == Phase::Intro && k.title { k.opening } else { None };
     // an opening that starts over (a snapshot's or a recording's) hears it again
     if opening.is_some_and(|t| h.opening.is_some_and(|before| t < before)) {

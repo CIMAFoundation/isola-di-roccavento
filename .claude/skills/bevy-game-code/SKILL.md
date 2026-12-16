@@ -96,7 +96,7 @@ Rimedi tipici in Bevy:
 
 Bevy 0.20 (`crates/game/Cargo.toml`), egui per l'interfaccia. Messaggi già migrati
 (`SimRestarted`, `MessageReader`). Smorzamento esponenziale della camera in
-`crates/game/src/kiosk/view.rs`. Misure per stato con `KIOSK_SNAP_BENCH`
+`crates/game/src/session/view.rs`. Misure per stato con `ROCCA_SNAP_BENCH`
 (`crates/game/src/bench.rs`, istruzioni in `CLAUDE.md`), livelli in `quality.rs`,
 memoria in `memory.rs`.
 

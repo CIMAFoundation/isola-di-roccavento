@@ -6,8 +6,8 @@ use std::{num::NonZeroU8, path::PathBuf};
 struct SavedWindow(PathBuf);
 
 pub fn install(app: &mut App) {
-    // Explicit opt-in: kiosk and screenshot runs keep their existing defaults.
-    let Some(path) = std::env::var_os("KIOSK_WINDOW_STATE") else { return };
+    // Explicit opt-in: session and screenshot runs keep their existing defaults.
+    let Some(path) = std::env::var_os("ROCCA_WINDOW_STATE") else { return };
     let path = PathBuf::from(path);
     if let Some(mut window) = app.world_mut().query_filtered::<&mut Window, With<PrimaryWindow>>()
         .iter_mut(app.world_mut()).next()
@@ -29,7 +29,7 @@ fn restore(window: &mut Window, value: &serde_json::Value) {
         }
     }
     // An explicit size on the command line takes precedence over the saved one.
-    if std::env::var_os("KIOSK_SIZE").is_none() {
+    if std::env::var_os("ROCCA_SIZE").is_none() {
         if let (Some(w), Some(h)) = (value["width"].as_f64(), value["height"].as_f64()) {
             if w.is_finite() && h.is_finite() && w >= 100.0 && h >= 100.0 && w <= 16384.0 && h <= 16384.0 {
                 window.resolution.set(w as f32, h as f32);
@@ -63,7 +63,7 @@ fn restart(
     mut contexts: bevy_egui::EguiContexts,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if std::env::var_os("KIOSK_RELOAD").is_some()
+    if std::env::var_os("ROCCA_RELOAD").is_some()
         && keys.just_pressed(KeyCode::F5)
         && !contexts.ctx_mut().is_ok_and(|c| c.egui_wants_keyboard_input())
     {

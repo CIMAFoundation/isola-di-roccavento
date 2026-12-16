@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Square icons of the playable scenarios for the kiosk's scenario screen.
+"""Square icons of the playable scenarios for the session's scenario screen.
 
 Same terrain, fire arrivals and colours as `scenario_images.py`, no text: the
 fire's arrival (no orders, seed 2), the towns it hits, the ignition and the wind.

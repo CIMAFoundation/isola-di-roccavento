@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ground detail layers for the realistic terrain (2026-11-06, `KIOSK_SCANS=1`).
+"""Ground detail layers for the realistic terrain (2026-11-06, `ROCCA_SCANS=1`).
 
 Reads Poly Haven diffuse maps (CC0, 1K, downloaded beforehand: one folder per
 asset with `diff_1k.jpg`, the folder named as the asset) and writes, for each

@@ -38,7 +38,7 @@ punto, anche in mare; nei punti occupati si cerca terreno libero entro circa 21 
 altrimenti la selezione resta aperta. Dopo la conferma si torna alla camera di Mario.
 Decisione dell’utente: 2026-10-13.
 
-Il tempo del gioco avanza a **×1**, attraverso `kiosk::step` e `Sim::tick`.
+Il tempo del gioco avanza a **×1**, attraverso `session::step` e `Sim::tick`.
 Una crisi o il fine partita chiude Mario e restituisce il controllo al gioco.
 L'uscita aggiorna l'anteprima degli ordini, senza applicare il piano proposto
 né consumare un'altra pausa. Le interazioni con persone e veicoli sono reazioni
@@ -68,8 +68,8 @@ ownership e cleanup con ROM locale); `cargo test -p game --release mario`
 (coordinate, camera e clock ×1/ritorno alla pausa); `cargo check -p game
 --target wasm32-unknown-unknown` (nessuna dipendenza libsm64).
 
-Screenshot riproducibile della modalità: `KIOSK_SNAP=out/mario
-KIOSK_SNAP_SPEC='name=rocca,phase=pianifica,mario=1' cargo run -p game
+Screenshot riproducibile della modalità: `ROCCA_SNAP=out/mario
+ROCCA_SNAP_SPEC='name=rocca,phase=pianifica,mario=1' cargo run -p game
 --release`. Il campo `mario=1` è solo nativo; il programma salva il PNG e termina.
 `mario=<x>:<y>` mette Mario in quel punto (metri, est e nord) invece che accanto
 al fuoco; `walk=1` lo fa correre dritto invece di mettersi in posa (con `rec=`,
@@ -82,7 +82,7 @@ Solo per divertimento, in `crates/game/src/mario_play.rs`. Leggono dove sta
 Mario e cosa fa; non toccano `Game`, ordini, agenti, punteggio o classifica, e
 con Mario chiuso non fanno nulla. I progressi durano quanto il programma; solo il
 record della corsa è su file (`~/.rocca_ventosa/mario_record.txt`, non scritto se
-`KIOSK_SCORES` è impostata). Restano nascosti: niente nel tutorial.
+`ROCCA_SCORES` è impostata). Restano nascosti: niente nel tutorial.
 
 - **Stelle** (colonna gialla visibile da lontano): sul tetto della rocca (solo
   Wing Cap; quota dalla mesh disegnata per scala), una più in alto vicino alla

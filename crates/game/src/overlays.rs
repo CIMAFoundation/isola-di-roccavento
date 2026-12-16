@@ -1,6 +1,6 @@
-//! Map overlays for the kiosk: the rule
+//! Map overlays for the session: the rule
 //! that 3D interface marks cast and take no shadows. The orders' signs are in
-//! `kiosk::marks`.
+//! `session::marks`.
 //!
 //! Everything sits well above the canopy (finding 13: a correct overlay
 //! under the plants is seen never), is unlit and glowing so the bloom pass

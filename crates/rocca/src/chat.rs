@@ -1,6 +1,6 @@
 //! The group chat of the operation: short, colloquial lines that tell what is
 //! happening, in the voice of the people involved. Only what matters on the
-//! ground; the game writes them (`Game::say`), the kiosk draws them.
+//! ground; the game writes them (`Game::say`), the session draws them.
 
 /// Who is writing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

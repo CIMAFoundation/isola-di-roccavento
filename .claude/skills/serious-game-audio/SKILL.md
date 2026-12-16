@@ -63,7 +63,7 @@ sonoro ha quindi un gemello visivo, e nessuna regola dipende dall'audio.
 `crates/game/src/sound.rs` (preferenze in `~/.rocca_ventosa/audio.txt` o nello storage
 del browser, ambiente generato nel crate `sfx`, cicale e gabbiani registrati in
 `data/sounds`, segnali di interfaccia di Kenney), ripresa dell'`AudioContext` in
-`web/index.html`. Il volume a zero sotto `KIOSK_SNAP` è in `main.rs`.
+`web/index.html`. Il volume a zero sotto `ROCCA_SNAP` è in `main.rs`.
 
 ---
 

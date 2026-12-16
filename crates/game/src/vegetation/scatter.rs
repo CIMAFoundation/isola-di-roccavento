@@ -19,7 +19,7 @@ use crate::field::noise;
 
 /// Expected plants per 20 m fire cell (400 m²), per archetype, before the
 /// patchiness modulation below. Scaled by the graphics quality
-/// ([`crate::quality::Graphics::vegetation`], or `KIOSK_VEG_DENSITY`).
+/// ([`crate::quality::Graphics::vegetation`], or `ROCCA_VEG_DENSITY`).
 ///
 /// These are stand densities, not decoration: 8 tussocks per cell is 200/ha of
 /// grassland, 6 macchia clumps is 150/ha of shrubland, and 3.6 stems is 90/ha
@@ -391,11 +391,11 @@ const CYPRESS_DARK: f32 = 0.7;
 /// as a cypress reads from the game's view; without that scan, a slim holm
 /// oak; its column `meshes::Builder::cypress_core`). They are plants like
 /// the others: same levels, shadows and fire.
-/// `KIOSK_TOWN_TREES=0` leaves the towns bare, for a before/after;
-/// `KIOSK_TOWN_VARIETY=1` (a trial, off: [`town_variety`]) more species,
+/// `ROCCA_TOWN_TREES=0` leaves the towns bare, for a before/after;
+/// `ROCCA_TOWN_VARIETY=1` (a trial, off: [`town_variety`]) more species,
 /// each plant its own size and lean, and rows where a town is bare.
 pub(super) fn town_trees(scn: &Scenario) -> Vec<Inst> {
-    let off = cfg!(not(target_arch = "wasm32")) && std::env::var("KIOSK_TOWN_TREES").as_deref() == Ok("0");
+    let off = cfg!(not(target_arch = "wasm32")) && std::env::var("ROCCA_TOWN_TREES").as_deref() == Ok("0");
     if crate::models::scans().is_none() || off {
         return Vec::new();
     }
@@ -499,15 +499,15 @@ struct TownSpot {
     yaw: f32,
 }
 
-/// `KIOSK_TOWN_VARIETY=1` (2026-11-06, the user: «fai più varietà»; a
+/// `ROCCA_TOWN_VARIETY=1` (2026-11-06, the user: «fai più varietà»; a
 /// trial, off until confirmed): the towns' trees of more species, each its
 /// own size and lean, and rows of trees along the streets of the towns
 /// with few ([`town_rows`]). The desktop only.
 fn town_variety() -> bool {
-    cfg!(not(target_arch = "wasm32")) && std::env::var("KIOSK_TOWN_VARIETY").as_deref() == Ok("1")
+    cfg!(not(target_arch = "wasm32")) && std::env::var("ROCCA_TOWN_VARIETY").as_deref() == Ok("1")
 }
 
-/// A plant's lean in its yaw (2026-11-06, `KIOSK_TOWN_VARIETY`): whole turns
+/// A plant's lean in its yaw (2026-11-06, `ROCCA_TOWN_VARIETY`): whole turns
 /// past [`LEAN_TURNS`] carry one of 16 bearings and of 8 steps up to
 /// [`LEAN_MAX`] (`share` of it, 0..1) of shear with the height; the sine
 /// and cosine of the yaw stay those of `yaw`, so all else reads it as it
@@ -531,7 +531,7 @@ pub(super) const LEAN_TURNS: f32 = 64.0;
 pub(super) const LEAN_MAX: f32 = 0.12;
 
 /// Rows of trees along the streets of the towns that have few
-/// (`KIOSK_TOWN_VARIETY`): of a town's houses, those with fewer trees than
+/// (`ROCCA_TOWN_VARIETY`): of a town's houses, those with fewer trees than
 /// half their number in the kit get, along the `ROW_ROADS` drivable roads
 /// with room for the longest, a tree every `ROW_STEP_M`, `ROW_OFFSET_M` off
 /// the road's axis, where it stands in the town (within `ROW_TOWN_M` of a

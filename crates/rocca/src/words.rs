@@ -1,5 +1,5 @@
 //! Numbers and directions as the player reads them, in Italian: one place for
-//! the coordinator's reasons, the crises, the log and the kiosk.
+//! the coordinator's reasons, the crises, the log and the session.
 
 /// The hour of day the fire is reported: the game's clock starts here, so
 /// the player reads "ore 11:26", a time that runs, rather than "T+0:26"

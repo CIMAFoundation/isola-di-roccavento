@@ -1,6 +1,6 @@
 """A downloaded plant as one GLB the game can read (2026-11-04): textures
 re-saved as PNG (the desktop build has no JPEG decoder), everything else as
-downloaded. For the lab's row of full models (`KIOSK_PIANTE_HI=1`).
+downloaded. For the lab's row of full models (`ROCCA_PIANTE_HI=1`).
 
     Blender --background --python tools/vegetation/to_glb.py -- <asset> [...]
 

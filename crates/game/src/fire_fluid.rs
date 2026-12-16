@@ -31,8 +31,8 @@
 //! copied. Nothing is stepped while no flame is in it, or the camera is
 //! farther than [`FAR_M`] from the point it looks at.
 //!
-//! Off unless `KIOSK_FLUIDO=1` (in the browser `?fluido=1`), with the
-//! volumes (`KIOSK_VOLUMI=1`). Drawing only: nothing of the game reads it.
+//! Off unless `ROCCA_FLUIDO=1` (in the browser `?fluido=1`), with the
+//! volumes (`ROCCA_VOLUMI=1`). Drawing only: nothing of the game reads it.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -63,18 +63,18 @@ const JACOBI: usize = 24;
 /// the flames are a few pixels, and drawn at toy scale.
 const FAR_M: f32 = 1600.0;
 
-/// Whether the flames are a fluid: `KIOSK_FLUIDO=1`, `?fluido=1`, with the
+/// Whether the flames are a fluid: `ROCCA_FLUIDO=1`, `?fluido=1`, with the
 /// volumes.
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("fluido") } else { std::env::var("KIOSK_FLUIDO").ok() };
+        let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("fluido") } else { std::env::var("ROCCA_FLUIDO").ok() };
         // compute shaders: never on WebGL2, where the volumes may now be asked for
         !crate::quality::WEBGL2 && crate::fire_volumetric::on() && asked.as_deref() == Some("1")
     })
 }
 
-/// The knobs (`KIOSK_FLUIDO_SET=nome=valore,…`, as `KIOSK_VOL_SET`).
+/// The knobs (`ROCCA_FLUIDO_SET=nome=valore,…`, as `ROCCA_VOL_SET`).
 #[derive(Clone, Copy, Debug)]
 pub struct FluidSettings {
     /// Buoyancy at heat 1 (m/s²).
@@ -104,7 +104,7 @@ impl Default for FluidSettings {
 impl FluidSettings {
     fn from_env() -> Self {
         let mut s = FluidSettings::default();
-        if let Ok(spec) = std::env::var("KIOSK_FLUIDO_SET") {
+        if let Ok(spec) = std::env::var("ROCCA_FLUIDO_SET") {
             for kv in spec.split(',') {
                 let Some((k, v)) = kv.split_once('=') else { continue };
                 let Ok(v) = v.trim().parse::<f32>() else { continue };
@@ -118,7 +118,7 @@ impl FluidSettings {
                     "punta" => s.tip = v.clamp(0.02, 0.9),
                     "salita" => s.rise = v,
                     "piega" => s.lean = v,
-                    _ => warn!("KIOSK_FLUIDO_SET: {k}?"),
+                    _ => warn!("ROCCA_FLUIDO_SET: {k}?"),
                 }
             }
         }

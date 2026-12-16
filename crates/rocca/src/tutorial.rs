@@ -1,7 +1,7 @@
 //! The tutorial (docs/01-GIOCO.md §1): a small fire, played by the player one
 //! prompted step at a time. Each step accepts only the action it asks for, so
 //! the orders, and with them the outcome, are scripted; the fire and the
-//! teams are the real simulation. The kiosk shows the text and refuses any
+//! teams are the real simulation. The session shows the text and refuses any
 //! other action; the headless test plays the same script
 //! ([`Script::play`]).
 

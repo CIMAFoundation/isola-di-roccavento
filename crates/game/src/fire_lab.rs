@@ -3,7 +3,7 @@
 //! diverse opzioni per modificare i parametri del fuoco e fumo
 //! volumetrico, fps … metti anche vento e tempo … e playtime»).
 //!
-//! `KIOSK_FUOCO=1` opens it instead of the game: 4 km of flat ground, a
+//! `ROCCA_FUOCO=1` opens it instead of the game: 4 km of flat ground, a
 //! fire of a chosen shape run by its own clock, drawn by the same volumes
 //! as the island (`fire_volumetric`), and a panel with every knob: the
 //! clock (play, pause, speed, scrub), the fire (shape, speed, intensity),
@@ -13,19 +13,19 @@
 //!
 //! Controls: drag to turn, right button (or Shift) to pan, wheel to zoom.
 //!
-//! `KIOSK_FUOCO_SNAP=<file.png>` saves one picture with the window hidden
-//! (with `sequenza=<n>` in `KIOSK_FUOCO_SET`, n frames in a row)
-//! and quits; `KIOSK_FUOCO_T` (sim seconds), `KIOSK_FUOCO_DIST`,
-//! `KIOSK_FUOCO_PITCH`, `KIOSK_FUOCO_YAW` (degrees), `KIOSK_FUOCO_FORMA`
-//! (`linea`, `cerchio`, `chiazza`), `KIOSK_VOL_DIV` choose it.
+//! `ROCCA_FUOCO_SNAP=<file.png>` saves one picture with the window hidden
+//! (with `sequenza=<n>` in `ROCCA_FUOCO_SET`, n frames in a row)
+//! and quits; `ROCCA_FUOCO_T` (sim seconds), `ROCCA_FUOCO_DIST`,
+//! `ROCCA_FUOCO_PITCH`, `ROCCA_FUOCO_YAW` (degrees), `ROCCA_FUOCO_FORMA`
+//! (`linea`, `cerchio`, `chiazza`), `ROCCA_VOL_DIV` choose it.
 //!
 //! The cost (2026-11-05): the picture's log line gives the median frame
 //! time and the GPU time of the volumes' passes (`volumi`,
-//! `bench::PassStamps`; `KIOSK_VOL_STAMP=marcia|storia|composizione` reads
+//! `bench::PassStamps`; `ROCCA_VOL_STAMP=marcia|storia|composizione` reads
 //! up to the end of that pass). With no window to present to, the frame
 //! time is the CPU's: only `volumi` says what the volumes cost, and only
-//! with `KIOSK_FUOCO_SIZE=<w>x<h>` several times the pixels (4800x3000)
-//! is it steady. `conta=1|2|3` in `KIOSK_FUOCO_SET` draws what the
+//! with `ROCCA_FUOCO_SIZE=<w>x<h>` several times the pixels (4800x3000)
+//! is it steady. `conta=1|2|3` in `ROCCA_FUOCO_SET` draws what the
 //! march's steps were spent on (`VolumeSettings::count`); `solo=1` the
 //! volumes over black and `marca=1|2|3` marker colours for each stage
 //! (`VolumeSettings::mark`): what shakes is found there, not in the
@@ -54,7 +54,7 @@ const SIDE_M: f32 = CELLS as f32 * CELL_M;
 
 /// Whether the lab was asked for instead of the game.
 pub fn wanted() -> bool {
-    std::env::var_os("KIOSK_FUOCO").is_some() || std::env::var_os("KIOSK_FUOCO_SNAP").is_some()
+    std::env::var_os("ROCCA_FUOCO").is_some() || std::env::var_os("ROCCA_FUOCO_SNAP").is_some()
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -123,7 +123,7 @@ struct Lab {
     in_game: f32,
     /// The front is drawn from a front map, as the game's lookahead writes
     /// it (`fire_ahead`; `anticipo=0`: from the plume map alone, as the game
-    /// with `KIOSK_ANTICIPO=0`), and what the map was last written for:
+    /// with `ROCCA_ANTICIPO=0`), and what the map was last written for:
     /// the fire, and the clock its lines count from.
     front: bool,
     front_for: Option<(Shape, [f32; 7], f32)>,
@@ -186,14 +186,14 @@ impl Lab {
 }
 
 pub fn run() -> anyhow::Result<()> {
-    let snap = std::env::var("KIOSK_FUOCO_SNAP").ok();
+    let snap = std::env::var("ROCCA_FUOCO_SNAP").ok();
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Isola di Roccavento: fuoco e fumo volumetrici".into(),
             resolution: WindowResolution::new(1600, 1000),
             present_mode: PresentMode::AutoNoVsync,
-            // a picture is taken without showing anything (as `KIOSK_SNAP`)
+            // a picture is taken without showing anything (as `ROCCA_SNAP`)
             visible: snap.is_none(),
             focused: snap.is_none(),
             ..default()
@@ -255,19 +255,19 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
     mut settings: ResMut<VolumeSettings>,
 ) {
-    if let Some(d) = env_f32("KIOSK_VOL_DIV") {
+    if let Some(d) = env_f32("ROCCA_VOL_DIV") {
         settings.div = d as u32;
     }
-    match std::env::var("KIOSK_VOL_SOLO").as_deref() {
+    match std::env::var("ROCCA_VOL_SOLO").as_deref() {
         Ok("fiamme") => settings.show_smoke = false,
         Ok("fumo") => settings.show_flames = false,
         _ => {}
     }
-    if let Some(h) = env_f32("KIOSK_VOL_STORIA") {
+    if let Some(h) = env_f32("ROCCA_VOL_STORIA") {
         settings.history = h;
     }
-    let snap = std::env::var("KIOSK_FUOCO_SNAP").ok();
-    let shape = match std::env::var("KIOSK_FUOCO_FORMA").as_deref() {
+    let snap = std::env::var("ROCCA_FUOCO_SNAP").ok();
+    let shape = match std::env::var("ROCCA_FUOCO_FORMA").as_deref() {
         Ok("cerchio") => Shape::Circle,
         Ok("chiazza") => Shape::Patch,
         _ => Shape::Line,
@@ -278,7 +278,7 @@ fn setup(
         Mesh3d(meshes.add(Plane3d::default().mesh().size(SIDE_M, SIDE_M))),
         MeshMaterial3d(standard.add(StandardMaterial {
             base_color_texture: Some(ground_color.clone()),
-            emissive: if std::env::var_os("KIOSK_FUOCO_NOBRACE").is_some() { LinearRgba::BLACK } else { LinearRgba::rgb(0.35, 0.09, 0.015) },
+            emissive: if std::env::var_os("ROCCA_FUOCO_NOBRACE").is_some() { LinearRgba::BLACK } else { LinearRgba::rgb(0.35, 0.09, 0.015) },
             emissive_texture: Some(ground_glow.clone()),
             perceptual_roughness: 0.95,
             ..default()
@@ -305,18 +305,18 @@ fn setup(
         Transform::default(),
         LabCamera {
             focus: centre + Vec3::new(0.0, 20.0, 0.0),
-            yaw: env_f32("KIOSK_FUOCO_YAW").unwrap_or(200.0).to_radians(),
-            pitch: env_f32("KIOSK_FUOCO_PITCH").unwrap_or(20.0).to_radians(),
-            distance: env_f32("KIOSK_FUOCO_DIST").unwrap_or(900.0),
+            yaw: env_f32("ROCCA_FUOCO_YAW").unwrap_or(200.0).to_radians(),
+            pitch: env_f32("ROCCA_FUOCO_PITCH").unwrap_or(20.0).to_radians(),
+            distance: env_f32("ROCCA_FUOCO_DIST").unwrap_or(900.0),
         },
         FireVolumeCamera,
     ));
     let cam_id = cam.id();
     let mut snap_target = Handle::default();
     if snap.is_some() {
-        // `KIOSK_FUOCO_SIZE=<w>x<h>`: several times the pixels, so that the
-        // frame time is the GPU's (as `KIOSK_SNAP_BENCH`, see `bench.rs`)
-        let (w, h) = std::env::var("KIOSK_FUOCO_SIZE")
+        // `ROCCA_FUOCO_SIZE=<w>x<h>`: several times the pixels, so that the
+        // frame time is the GPU's (as `ROCCA_SNAP_BENCH`, see `bench.rs`)
+        let (w, h) = std::env::var("ROCCA_FUOCO_SIZE")
             .ok()
             .and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
             .unwrap_or((1600, 1000));
@@ -330,7 +330,7 @@ fn setup(
     // flat ground at height 0
     commands.insert_resource(PlumeState::new(&mut images, crate::fire_volumetric::ground_image(1, &[0.0])));
     let mut lab = Lab {
-        clock: env_f32("KIOSK_FUOCO_T").unwrap_or(600.0),
+        clock: env_f32("ROCCA_FUOCO_T").unwrap_or(600.0),
         playing: snap.is_none(),
         speed: 10.0,
         shape,
@@ -361,7 +361,7 @@ fn setup(
         front: true,
         front_for: None,
     };
-    if let Ok(spec) = std::env::var("KIOSK_FUOCO_SET") {
+    if let Ok(spec) = std::env::var("ROCCA_FUOCO_SET") {
         apply_spec(&spec, &mut lab, &mut settings);
     }
     if settings.count > 0 {
@@ -371,7 +371,7 @@ fn setup(
     commands.insert_resource(lab);
 }
 
-/// `KIOSK_FUOCO_SET`: `chiave=valore` separated by commas, for the
+/// `ROCCA_FUOCO_SET`: `chiave=valore` separated by commas, for the
 /// pictures without a window: every knob of the panel, and `spin`
 /// (degrees of yaw a frame while the picture settles), `play` (sim s a
 /// frame meanwhile), `gira=<s>:<gradi>` (the wind turns to that bearing
@@ -386,7 +386,7 @@ fn apply_spec(spec: &str, lab: &mut Lab, s: &mut VolumeSettings) {
             continue;
         }
         let Ok(x) = v.parse::<f32>() else {
-            warn!("KIOSK_FUOCO_SET: {kv}?");
+            warn!("ROCCA_FUOCO_SET: {kv}?");
             continue;
         };
         match k {
@@ -412,7 +412,7 @@ fn apply_spec(spec: &str, lab: &mut Lab, s: &mut VolumeSettings) {
             "sole" => lab.sun_up = x,
             "sole_da" => lab.sun_az = x,
             _ if s.set(k, x) => {}
-            _ => warn!("KIOSK_FUOCO_SET: {k}?"),
+            _ => warn!("ROCCA_FUOCO_SET: {k}?"),
         }
     }
 }

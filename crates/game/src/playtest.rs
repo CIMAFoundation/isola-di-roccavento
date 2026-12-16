@@ -1,7 +1,7 @@
 //! Opt-in browser automation. Input still travels through winit/egui; this
 //! bridge only exposes observations and controls the clock, never game orders.
 use bevy_egui::egui;
-use crate::{kiosk::Kiosk, sim::Sim};
+use crate::{session::Session, sim::Sim};
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
@@ -36,7 +36,7 @@ mod browser {
             "pointer_down": r.ctx.input(|i| i.pointer.primary_down()),
         })));
     }
-    pub fn publish(k: &Kiosk, sim: &Sim, view: Option<(&bevy::prelude::Camera, &bevy::prelude::GlobalTransform, &crate::camera::OrbitCamera)>) {
+    pub fn publish(k: &Session, sim: &Sim, view: Option<(&bevy::prelude::Camera, &bevy::prelude::GlobalTransform, &crate::camera::OrbitCamera)>) {
         let Some(b) = bridge() else { return };
         let target = match (k.expect(), view) {
             (Some(rocca::tutorial::Expect::Move(t, hex)), Some((camera, transform, _))) => {
@@ -54,7 +54,7 @@ mod browser {
             "player": k.player, "error": k.error, "baseline_ready": k.baseline().is_some(),
             "step": k.step, "expect": k.expect().map(|e| format!("{e:?}")), "selection": format!("{:?}", k.selection),
             "paused": sim.paused(), "over": sim.is_over(),
-            // a burning cell in the middle of the list, as `KIOSK_SNAP`'s `at=front`
+            // a burning cell in the middle of the list, as `ROCCA_SNAP`'s `at=front`
             "front": sim.fire.active_cells().get(sim.fire.active_cells().len() / 2).map(|&c| { let p = sim.scn.world.centre_of(c); [p.x, p.y] }),
             "teams": sim.teams.iter().enumerate().map(|(t, team)| serde_json::json!({ "name": team.name, "status": sim.team_status(t), "hex": team.hex.map(|h| [h.centre().x, h.centre().y]) })).collect::<Vec<_>>(),
             "districts": sim.districts.iter().map(|d| serde_json::json!({ "name": d.name })).collect::<Vec<_>>(),
@@ -86,7 +86,7 @@ pub fn camera() -> Option<(scenario::Pos, f32, f32, f32)> {
     None
 }
 /// In automation, `roccaPlaytest.hide = 1` takes isochrones, marks and the
-/// interface out of the picture, as `KIOSK_SNAP`'s `ui=0,marks=0,iso=0`.
+/// interface out of the picture, as `ROCCA_SNAP`'s `ui=0,marks=0,iso=0`.
 pub fn hide() -> bool {
     #[cfg(target_arch = "wasm32")]
     if active() {
@@ -127,7 +127,7 @@ pub fn tick(sim: &mut Sim, dt: f32) -> anyhow::Result<bool> {
     }
     sim.tick(dt)
 }
-pub fn observe(kiosk: bevy::prelude::Res<Kiosk>, sim: bevy::prelude::Res<Sim>, cameras: bevy::prelude::Query<(&bevy::prelude::Camera, &bevy::prelude::GlobalTransform, &crate::camera::OrbitCamera)>) {
-    #[cfg(target_arch = "wasm32")] browser::publish(&kiosk, &sim, cameras.single().ok());
-    #[cfg(not(target_arch = "wasm32"))] let _ = (kiosk, sim, cameras);
+pub fn observe(session: bevy::prelude::Res<Session>, sim: bevy::prelude::Res<Sim>, cameras: bevy::prelude::Query<(&bevy::prelude::Camera, &bevy::prelude::GlobalTransform, &crate::camera::OrbitCamera)>) {
+    #[cfg(target_arch = "wasm32")] browser::publish(&session, &sim, cameras.single().ok());
+    #[cfg(not(target_arch = "wasm32"))] let _ = (session, sim, cameras);
 }

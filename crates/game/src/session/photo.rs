@@ -9,7 +9,7 @@ use bevy::render::view::{
 };
 use bevy_egui::egui::{self, Align2, RichText};
 
-use super::{ui, Kiosk};
+use super::{ui, Session};
 use crate::camera::OrbitCamera;
 use crate::pad::PadView;
 use crate::sky::{CLOUD_COVERAGE, HAZE_VISIBILITY_M};
@@ -216,7 +216,7 @@ pub(crate) struct CameraDefaults {
 /// Runs after the orbit controller and before Bevy builds the view projection.
 pub(crate) fn apply_lens(
     mut commands: Commands,
-    mut kiosk: ResMut<Kiosk>,
+    mut session: ResMut<Session>,
     mut saved: Local<Option<CameraDefaults>>,
     mut cameras: Query<(
         Entity,
@@ -227,7 +227,7 @@ pub(crate) fn apply_lens(
         Option<&mut DepthOfField>,
     )>,
 ) {
-    if kiosk.photo.is_none() && saved.is_none() {
+    if session.photo.is_none() && saved.is_none() {
         return;
     }
     let Ok((entity, orbit, mut projection, mut transform, mut grading, dof)) = cameras.single_mut()
@@ -238,7 +238,7 @@ pub(crate) fn apply_lens(
         return;
     };
     let focus_distance = transform.translation.distance(orbit.focus);
-    if let Some(photo) = &mut kiosk.photo {
+    if let Some(photo) = &mut session.photo {
         if saved.as_ref().is_none_or(|base| base.entity != entity) {
             *saved = Some(CameraDefaults {
                 entity,
@@ -283,10 +283,10 @@ pub(crate) fn apply_lens(
 /// while the renderer captures the next frame.
 pub(crate) fn capture(
     mut commands: Commands,
-    mut kiosk: ResMut<Kiosk>,
+    mut session: ResMut<Session>,
     window: Query<(), With<bevy::window::PrimaryWindow>>,
 ) {
-    let Some(photo) = &mut kiosk.photo else {
+    let Some(photo) = &mut session.photo else {
         return;
     };
     if photo.shot != Shot::Requested || window.single().is_err() {
@@ -303,8 +303,8 @@ pub(crate) fn capture(
     let shot = commands
         .spawn(Screenshot::primary_window())
         .observe(save_to_disk(path))
-        .observe(|shot: On<ScreenshotCaptured>, mut kiosk: ResMut<Kiosk>| {
-            if let Some(photo) = &mut kiosk.photo {
+        .observe(|shot: On<ScreenshotCaptured>, mut session: ResMut<Session>| {
+            if let Some(photo) = &mut session.photo {
                 if photo.shot == Shot::Capturing(shot.entity) {
                     photo.shot = Shot::Idle;
                 }
@@ -316,7 +316,7 @@ pub(crate) fn capture(
 
 pub(super) fn draw(
     ctx: &egui::Context,
-    kiosk: &mut Kiosk,
+    session: &mut Session,
     keys: &ButtonInput<KeyCode>,
     pad: &PadView,
     dt: f32,
@@ -327,26 +327,26 @@ pub(super) fn draw(
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let first_pass = ctx.current_pass_index() == 0;
     let toggle = first_pass && ctrl && shift && keys.just_pressed(KeyCode::KeyV);
-    if kiosk.photo.is_some() {
+    if session.photo.is_some() {
         let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         if toggle || escape {
-            kiosk.photo = None;
-            kiosk.click = None;
+            session.photo = None;
+            session.click = None;
             return false;
         }
     } else if toggle && !ctx.egui_wants_keyboard_input() && !super::snap::active() {
-        kiosk.photo = Some(PhotoMode::default());
-        kiosk.dragging = None;
-        kiosk.shot = None;
-        kiosk.cut = None;
-        kiosk.fade = 0.0;
+        session.photo = Some(PhotoMode::default());
+        session.dragging = None;
+        session.shot = None;
+        session.cut = None;
+        session.fade = 0.0;
     }
 
-    let Some(photo) = &mut kiosk.photo else {
+    let Some(photo) = &mut session.photo else {
         return false;
     };
-    kiosk.side_w = 0.0;
-    kiosk.click = None;
+    session.side_w = 0.0;
+    session.click = None;
 
     if first_pass {
         let keyboard = !ctx.egui_wants_keyboard_input();
@@ -590,8 +590,8 @@ mod tests {
     #[test]
     fn photo_controls_adjust_reset_and_exit() {
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let mut kiosk = Kiosk::new(rocca::Territory::load(&data).unwrap(), data);
-        kiosk.enter(super::super::Phase::Gioco);
+        let mut session = Session::new(rocca::Territory::load(&data).unwrap(), data);
+        session.enter(super::super::Phase::Gioco);
         let ctx = egui::Context::default();
         let mut keys = ButtonInput::default();
         keys.press(KeyCode::ControlLeft);
@@ -601,14 +601,14 @@ mod tests {
         let _ = ctx.run_ui(default(), |ui| {
             assert!(draw(
                 ui.ctx(),
-                &mut kiosk,
+                &mut session,
                 &keys,
                 &PadView::default(),
                 0.1,
                 true,
                 23.9
             ));
-            assert!(!kiosk.shows_marks());
+            assert!(!session.shows_marks());
         });
         keys.clear_just_pressed(KeyCode::KeyV);
 
@@ -618,8 +618,8 @@ mod tests {
             ..default()
         };
         let _ = ctx.run_ui(default(), |ui| {
-            draw(ui.ctx(), &mut kiosk, &keys, &pad, 0.1, true, 23.9);
-            let photo = kiosk.photo.as_ref().unwrap();
+            draw(ui.ctx(), &mut session, &keys, &pad, 0.1, true, 23.9);
+            let photo = session.photo.as_ref().unwrap();
             assert!((photo.hour.unwrap() - 0.1).abs() < 0.001);
             assert!(photo.clouds > CLOUD_COVERAGE);
             assert!(photo.haze_visibility_m < HAZE_VISIBILITY_M);
@@ -631,8 +631,8 @@ mod tests {
             ..default()
         };
         let _ = ctx.run_ui(default(), |ui| {
-            draw(ui.ctx(), &mut kiosk, &keys, &pad, 0.1, true, 23.9);
-            let photo = kiosk.photo.as_ref().unwrap();
+            draw(ui.ctx(), &mut session, &keys, &pad, 0.1, true, 23.9);
+            let photo = session.photo.as_ref().unwrap();
             assert_eq!(photo.hour, None);
             assert_eq!(photo.clouds, CLOUD_COVERAGE);
             assert_eq!(photo.haze_visibility_m, HAZE_VISIBILITY_M);
@@ -643,14 +643,14 @@ mod tests {
         let _ = ctx.run_ui(default(), |ui| {
             assert!(!draw(
                 ui.ctx(),
-                &mut kiosk,
+                &mut session,
                 &keys,
                 &PadView::default(),
                 0.1,
                 true,
                 23.9
             ));
-            assert!(kiosk.shows_marks());
+            assert!(session.shows_marks());
         });
     }
 
@@ -675,8 +675,8 @@ mod tests {
     #[test]
     fn lens_overrides_are_applied_and_gameplay_settings_are_restored() {
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let mut kiosk = Kiosk::new(rocca::Territory::load(&data).unwrap(), data);
-        kiosk.photo = Some(PhotoMode {
+        let mut session = Session::new(rocca::Territory::load(&data).unwrap(), data);
+        session.photo = Some(PhotoMode {
             fov_deg: Some(31.0),
             focus_m: Some(70.0),
             aperture: 2.0,
@@ -688,7 +688,7 @@ mod tests {
 
         let original = PerspectiveProjection::default().fov;
         let mut app = App::new();
-        app.insert_resource(kiosk).add_systems(Update, apply_lens);
+        app.insert_resource(session).add_systems(Update, apply_lens);
         let camera = app
             .world_mut()
             .spawn((
@@ -710,7 +710,7 @@ mod tests {
         assert!((lens.aperture_f_stops - 0.006).abs() < 0.0001);
         assert_eq!(view.get::<ColorGrading>().unwrap().global.exposure, 1.5);
 
-        app.world_mut().resource_mut::<Kiosk>().photo = None;
+        app.world_mut().resource_mut::<Session>().photo = None;
         app.update();
 
         let view = app.world().entity(camera);
@@ -727,19 +727,19 @@ mod tests {
     #[test]
     fn a_capture_request_is_kept_until_the_renderer_takes_the_shot() {
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let mut kiosk = Kiosk::new(rocca::Territory::load(&data).unwrap(), data);
+        let mut session = Session::new(rocca::Territory::load(&data).unwrap(), data);
         let mut photo = PhotoMode::default();
         photo.request_shot();
-        kiosk.photo = Some(photo);
+        session.photo = Some(photo);
         let mut app = App::new();
-        app.insert_resource(kiosk).add_systems(Update, capture);
+        app.insert_resource(session).add_systems(Update, capture);
         app.world_mut().spawn(bevy::window::PrimaryWindow);
 
         app.update();
         let PhotoMode {
             shot: Shot::Capturing(shot),
             ..
-        } = app.world().resource::<Kiosk>().photo.as_ref().unwrap()
+        } = app.world().resource::<Session>().photo.as_ref().unwrap()
         else {
             panic!("capture was not queued")
         };

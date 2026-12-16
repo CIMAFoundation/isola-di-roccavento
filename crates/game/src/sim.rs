@@ -1,4 +1,4 @@
-//! The kiosk's handle on the one simulation and gameplay authority,
+//! The session's handle on the one simulation and gameplay authority,
 //! [`rocca::Game`]. Nothing here steps a model or decides anything: it only
 //! turns frame time into game steps at the chosen speed, and counts
 //! generations so views rebuild when the state changed.

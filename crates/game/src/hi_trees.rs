@@ -2,10 +2,10 @@
 //! tree models (Poly Haven, CC0, glTF) standing in for the broadleaves near a
 //! point, to judge what a detailed model is worth before any LOD is built.
 //!
-//! - `KIOSK_HI=<file.glb>`: the model, under Bevy's asset root
+//! - `ROCCA_HI=<file.glb>`: the model, under Bevy's asset root
 //!   (`BEVY_ASSET_ROOT/assets/`); its foot at the origin, Y up.
-//! - `KIOSK_HI_AT=<x>:<y>`: around where (scenario metres; default the
-//!   island's middle); `KIOSK_HI_R=<m>` how far (120); `KIOSK_HI_MAX=<n>` at
+//! - `ROCCA_HI_AT=<x>:<y>`: around where (scenario metres; default the
+//!   island's middle); `ROCCA_HI_R=<m>` how far (120); `ROCCA_HI_MAX=<n>` at
 //!   most how many, the nearest (60).
 //!
 //! The plants it replaces are left out of the instanced vegetation
@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use bevy::prelude::*;
 use bevy::world_serialization::{WorldAssetRoot, WorldInstanceReady};
 
-/// A model is still loading: the snapshot waits (`kiosk::snap`).
+/// A model is still loading: the snapshot waits (`session::snap`).
 pub static PENDING: AtomicBool = AtomicBool::new(false);
 
 pub struct HiSpec {
@@ -27,20 +27,20 @@ pub struct HiSpec {
 }
 
 pub fn spec() -> Option<HiSpec> {
-    let path = std::env::var("KIOSK_HI").ok().filter(|p| !p.is_empty())?;
-    let at = std::env::var("KIOSK_HI_AT")
+    let path = std::env::var("ROCCA_HI").ok().filter(|p| !p.is_empty())?;
+    let at = std::env::var("ROCCA_HI_AT")
         .ok()
         .and_then(|s| s.split_once(':').and_then(|(x, y)| Some(Vec2::new(x.parse().ok()?, y.parse().ok()?))))
         .unwrap_or(Vec2::new(4000.0, 4000.0));
     let num = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-    Some(HiSpec { path, at, radius: num("KIOSK_HI_R", 120.0), max: num("KIOSK_HI_MAX", 60.0) as usize })
+    Some(HiSpec { path, at, radius: num("ROCCA_HI_R", 120.0), max: num("ROCCA_HI_MAX", 60.0) as usize })
 }
 
 /// The varieties the model may stand in for: the broadleaves.
-/// `KIOSK_HI_ALL=1`: every plant, whatever its species (shrubs become the
+/// `ROCCA_HI_ALL=1`: every plant, whatever its species (shrubs become the
 /// tree, scaled to their height).
 pub fn replaces(name: &str) -> bool {
-    if std::env::var("KIOSK_HI_ALL").is_ok_and(|v| v == "1") {
+    if std::env::var("ROCCA_HI_ALL").is_ok_and(|v| v == "1") {
         return true;
     }
     ["holm_", "cork_", "carob_", "olive_"].iter().any(|p| name.starts_with(p))

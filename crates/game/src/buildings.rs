@@ -1184,7 +1184,7 @@ pub fn damage(
     mut images: ResMut<Assets<Image>>,
     mut frame: ResMut<crate::streamed_mesh::StreamedFrame>,
 ) {
-    // The sim is flagged changed every frame (kiosk systems take it mutably);
+    // The sim is flagged changed every frame (session systems take it mutably);
     // the buildings only change when it has stepped.
     if buildings.damage_gen == sim.generation {
         return;

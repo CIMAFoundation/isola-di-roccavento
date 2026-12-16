@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Search reproducible scenario recipes without touching the running kiosk.
+"""Search reproducible scenario recipes without touching the running session.
 
 python3 tools/factory/scenarios.py generate --out results/scenario-suite
 python3 tools/factory/scenarios.py run --out results/scenario-suite
@@ -40,7 +40,7 @@ def dump(path, obj):
 
 
 def fingerprint():
-    """Hash the headless model and its inputs, independent of kiosk rendering.
+    """Hash the headless model and its inputs, independent of session rendering.
 
     score.rs formats/ranks completed outcomes; the probe never invokes it.
     Tests, other examples and graphical crates are not simulation inputs.
@@ -90,7 +90,7 @@ def generate(out, playable=False, impacts=False):
 
 
 def generate_playable(out):
-    """Candidates that run unmodified through the kiosk's Case/weather model."""
+    """Candidates that run unmodified through the session's Case/weather model."""
     starts = [
         ('ovest', 'Le Ghiande', (3600, 2700), 150),
         ('valico', 'Le Terrazze', (5590, 4370), 119),

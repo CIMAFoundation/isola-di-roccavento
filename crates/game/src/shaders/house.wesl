@@ -1,5 +1,5 @@
 // The houses of the towns in the realistic style (`materials/house.rs`,
-// `KIOSK_SCANS=1`): photographed plaster, clay and slate, rubble stone and
+// `ROCCA_SCANS=1`): photographed plaster, clay and slate, rubble stone and
 // brick (Poly Haven, CC0), mapped in world metres on the faces' own axes,
 // with the weather: damp rising from the foot, dirt run down from the eaves,
 // plaster flaked off to the brick. The vertex colour stays the tint, so the

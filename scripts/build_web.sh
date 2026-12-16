@@ -68,7 +68,7 @@ for sub in ("data/scenarios/rocca_ventosa", "data/behaviours", "data/i18n", "dat
         for n in names:
             rel = os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
             # from assets/ only what the game reads: the bakes and the pictures
-            # the logo: the game halves the 1200 px one (kiosk/characters.rs)
+            # the logo: the game halves the 1200 px one (session/characters.rs)
             # the scanned plants (`models::scans`) are not sent as they are: 20 MB
             # of meshes and 22 MB of cards. A lighter set is built below.
             # the terrain's baked meshes (`terrain_bake`) go as they are

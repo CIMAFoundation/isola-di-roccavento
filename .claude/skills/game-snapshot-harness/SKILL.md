@@ -11,8 +11,8 @@ PNG ed esce.
 
 ## 1. Come costruirlo
 
-- **Variabili d'ambiente:** cartella di uscita (`KIOSK_SNAP=<dir>`) e specifica
-  (`KIOSK_SNAP_SPEC`). Gli stati sono separati da `;`, le coppie `chiave=valore` da `,`.
+- **Variabili d'ambiente:** cartella di uscita (`ROCCA_SNAP=<dir>`) e specifica
+  (`ROCCA_SNAP_SPEC`). Gli stati sono separati da `;`, le coppie `chiave=valore` da `,`.
 - **Chiavi utili:**
 
   | Chiave | Cosa fa |
@@ -39,7 +39,7 @@ PNG ed esce.
   arrivare in tempo: va ripetuto lo stato, oppure la camera va posizionata direttamente.
 - **Finestra invisibile e senza focus** (`visible: false`, `focused: false`) e volume a 0
   quando l'harness è attivo. Verificato su macOS: il PNG si scrive senza che compaia nulla.
-- **Misura delle prestazioni per stato** (in Roccavento `KIOSK_SNAP_BENCH=<s>`, in lavorazione
+- **Misura delle prestazioni per stato** (in Roccavento `ROCCA_SNAP_BENCH=<s>`, in lavorazione
   in un'altra sessione al 2026-10-20: verificare che esista): vsync spento, tempi
   dei frame su N secondi, una riga `bench:` con FPS medi e p95. Così il prima/dopo di
   un'ottimizzazione si fa sugli stessi stati.
@@ -58,7 +58,7 @@ PNG ed esce.
   sotto la chioma, z-fighting) si vedono solo da viste oblique e basse. Nadirale serve per
   i layout di borghi e strade.
 - **Per giudicare la scena** si spengono UI, segni e isocrone (`ui=0,marks=0,iso=0`) e gli
-  effetti che alterano i colori (in Roccavento `KIOSK_TACTICAL=0 KIOSK_BOOST=0`: la pausa
+  effetti che alterano i colori (in Roccavento `ROCCA_TACTICAL=0 ROCCA_BOOST=0`: la pausa
   tattica desatura). **Per giudicare la UI** si accendono solo gli elementi in esame.
 - **Non coprire il soggetto:** un mezzo sotto l'area della previsione non si vede. Si
   sceglie un `t` e un'inquadratura in cui l'elemento è libero.
@@ -69,11 +69,11 @@ PNG ed esce.
 
 ## 3. Esempio: Isola di Roccavento
 
-`crates/game/src/kiosk/snap.rs` (chiavi documentate in testa al file), `main.rs` (finestra
+`crates/game/src/session/snap.rs` (chiavi documentate in testa al file), `main.rs` (finestra
 invisibile, volume 0). Comando ed elenco delle chiavi in `CLAUDE.md`:
 
 ```
-KIOSK_WINDOWED=1 KIOSK_SIZE=1600x1000 KIOSK_SCALE=1 KIOSK_TACTICAL=0 KIOSK_BOOST=0 \
-KIOSK_SNAP=<cartella> KIOSK_SNAP_SPEC='name=fuoco,t=80,at=fire,ui=0,marks=0,iso=0;name=pausa,t=40,pause=1,team=0,hex=5300:4600' \
+ROCCA_WINDOWED=1 ROCCA_SIZE=1600x1000 ROCCA_SCALE=1 ROCCA_TACTICAL=0 ROCCA_BOOST=0 \
+ROCCA_SNAP=<cartella> ROCCA_SNAP_SPEC='name=fuoco,t=80,at=fire,ui=0,marks=0,iso=0;name=pausa,t=40,pause=1,team=0,hex=5300:4600' \
 cargo run -p game --release
 ```

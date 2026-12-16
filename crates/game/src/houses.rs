@@ -1,4 +1,4 @@
-//! The houses of the towns in the realistic style (`KIOSK_SCANS=1`,
+//! The houses of the towns in the realistic style (`ROCCA_SCANS=1`,
 //! 2026-11-06): built facade by facade instead of extruded boxes.
 //!
 //! Every footprint of the scenario is a rectangle, and each keeps its place

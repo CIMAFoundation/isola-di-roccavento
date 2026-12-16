@@ -3,9 +3,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-export KIOSK_WINDOWED=1
-export KIOSK_RELOAD=1
-export KIOSK_WINDOW_STATE="$root/target/kiosk-window.json"
+export ROCCA_WINDOWED=1
+export ROCCA_RELOAD=1
+export ROCCA_WINDOW_STATE="$root/target/session-window.json"
 mkdir -p target
 echo "F5: ricompila e riavvia nella stessa posizione. Chiudi la finestra per uscire."
 while true; do

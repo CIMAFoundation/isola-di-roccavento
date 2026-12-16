@@ -13,7 +13,7 @@ use bevy::asset::RenderAssetUsages;
 use rocca::tutorial::Expect;
 use scenario::Pos;
 
-use super::{Kiosk, Selection};
+use super::{Session, Selection};
 use crate::flat::FlatMaterial;
 use crate::reach_zone::{band_mesh, route_mesh, sparse_mesh, ReachMaterial, RouteMaterial};
 use crate::rings::{path_mesh, path_mesh_at, RING_LIFT_M};
@@ -181,9 +181,9 @@ fn merge(parts: Vec<Mesh>) -> Mesh {
 }
 
 /// The hex a selected team is placed on, or being placed on.
-fn area_hex(kiosk: &Kiosk, sim: &Sim) -> Option<rocca::Axial> {
-    let Selection::Team(t) = kiosk.selection else { return None };
-    kiosk.move_hex.or(sim.teams.get(t)?.hex)
+fn area_hex(session: &Session, sim: &Sim) -> Option<rocca::Axial> {
+    let Selection::Team(t) = session.selection else { return None };
+    session.move_hex.or(sim.teams.get(t)?.hex)
 }
 
 /// A small circle: where a team is, goes or is asked to go.
@@ -229,7 +229,7 @@ fn spawn<M: Component>(commands: &mut Commands, meshes: &mut Assets<Mesh>, mesh:
 pub fn update_hexes(
     mut commands: Commands,
     sim: Res<Sim>,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     mut assets: ResMut<MarkAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut roads: Query<(Entity, &mut Visibility), (With<RoadNetMark>, Without<HexMark>)>,
@@ -266,8 +266,8 @@ pub fn update_hexes(
         }
         return;
     }
-    let playing = kiosk.shows_marks();
-    let team = kiosk.dragging.map(|(t, _)| t).or(match kiosk.selection {
+    let playing = session.shows_marks();
+    let team = session.dragging.map(|(t, _)| t).or(match session.selection {
         Selection::Team(t) => Some(t),
         _ => None,
     });
@@ -278,7 +278,7 @@ pub fn update_hexes(
             *v = vis;
         }
     }
-    let want = match kiosk.expect() {
+    let want = match session.expect() {
         Some(Expect::Move(_, at)) => Some(at),
         _ => None,
     };
@@ -328,15 +328,15 @@ pub fn update_hexes(
 pub fn update_district_zone(
     mut commands: Commands,
     sim: Res<Sim>,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     mut assets: ResMut<MarkAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<DistrictZoneMark>>,
 ) {
-    let playing = kiosk.shows_marks();
-    let shown = match kiosk.selection {
+    let playing = session.shows_marks();
+    let shown = match session.selection {
         Selection::District(d) => Some(d),
-        _ => kiosk.evac_hover.as_ref().map(|h| h.0),
+        _ => session.evac_hover.as_ref().map(|h| h.0),
     };
     let key = shown.filter(|&d| playing && d < sim.districts.len());
     if key == assets.district_key {
@@ -367,35 +367,35 @@ pub fn update_district_zone(
 pub fn update_orders(
     mut commands: Commands,
     sim: Res<Sim>,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     mut assets: ResMut<MarkAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<OrderMark>>,
 ) {
-    let playing = kiosk.shows_marks();
+    let playing = session.shows_marks();
     let mut key = (sim.time_s() / (2 * rocca::STEP_S)) as u64 ^ (playing as u64) << 63;
     let mut mix = |v: u64| key = key.wrapping_mul(0x100_0000_01b3) ^ v;
-    if let Some(at) = area_hex(&kiosk, &sim) {
+    if let Some(at) = area_hex(&session, &sim) {
         mix((at.q as i64 as u64) << 8 ^ at.r as i64 as u64 ^ 0xa4ea);
     }
-    if let Some(at) = kiosk.move_hex {
+    if let Some(at) = session.move_hex {
         mix((at.q as i64 as u64) << 20 ^ at.r as i64 as u64);
-        if let Selection::Team(t) = kiosk.selection {
+        if let Selection::Team(t) = session.selection {
             mix(t as u64 + 77);
         }
     }
-    match &kiosk.move_plan {
+    match &session.move_plan {
         Some(Ok(p)) => mix(p.path.len() as u64),
         Some(Err(_)) => mix(0xbad),
         None => {}
     }
-    if let Some(Ok(p)) = &kiosk.evac_plan {
+    if let Some(Ok(p)) = &session.evac_plan {
         mix(p.district as u64 + 1000 + p.path.points.len() as u64);
     }
-    if let Some((_, _, Ok(p))) = &kiosk.evac_hover {
+    if let Some((_, _, Ok(p))) = &session.evac_hover {
         mix(p.district as u64 + 5000 + p.path.points.len() as u64);
     }
-    if let Some(Expect::Move(t, at)) = kiosk.expect() {
+    if let Some(Expect::Move(t, at)) = session.expect() {
         mix(t as u64 * 7 + at.q as u64 * 13 + at.r as u64);
     }
     if key == assets.order_key {
@@ -409,33 +409,33 @@ pub fn update_orders(
         return;
     }
     // the hex the tutorial asks for
-    if let Some(Expect::Move(_, at)) = kiosk.expect() {
+    if let Some(Expect::Move(_, at)) = session.expect() {
         spawn(&mut commands, &mut meshes, path_mesh(&sim.scn, &dot(spot(&sim, at), WANT_R_M), HEX_PICK_M * 1.4, None), &assets.want, OrderMark);
     }
-    let chosen = match kiosk.selection {
+    let chosen = match session.selection {
         Selection::Team(t) => Some(t),
         _ => None,
     };
     // the area the team works around its hex, lit up in its colour
-    if let Some(at) = area_hex(&kiosk, &sim).filter(|_| !matches!(kiosk.move_plan, Some(Err(_)))) {
+    if let Some(at) = area_hex(&session, &sim).filter(|_| !matches!(session.move_plan, Some(Err(_)))) {
         let rings = vec![path_mesh(&sim.scn, &area_circle(at), HEX_PICK_M * 0.6, None)];
         let mat = chosen.map_or(&assets.area, |t| &assets.team_hex[t % TEAM_COLOURS.len()]);
         spawn(&mut commands, &mut meshes, merge(rings), mat, OrderMark);
     }
     // the move being chosen: start hex and destination hex
-    if let (Some(_), Selection::Team(t)) = (kiosk.move_hex, kiosk.selection) {
+    if let (Some(_), Selection::Team(t)) = (session.move_hex, session.selection) {
         let u = &sim.crews.units[sim.teams[t].unit];
         let from = sim.teams[t].hex.unwrap_or_else(|| rocca::Axial::of(u.pos));
         spawn(&mut commands, &mut meshes, path_mesh(&sim.scn, &dot(spot(&sim, from), DOT_R_M), HEX_PICK_M, None), &assets.pick, OrderMark);
     }
-    if let Some(at) = kiosk.move_hex {
+    if let Some(at) = session.move_hex {
         // a hex the team cannot go to is red, not white
-        let refused = matches!(kiosk.move_plan, Some(Err(_)));
+        let refused = matches!(session.move_plan, Some(Err(_)));
         let mat = if refused { &assets.closed } else { chosen.map_or(&assets.pick, |t| &assets.team_hex[t % TEAM_COLOURS.len()]) };
         spawn(&mut commands, &mut meshes, path_mesh(&sim.scn, &dot(spot(&sim, at), DOT_R_M), HEX_PICK_M * 1.4, None), mat, OrderMark);
     }
     // the road the chosen team would drive: a shader line in its colour
-    if let (Some(Ok(p)), Some(t)) = (&kiosk.move_plan, chosen) {
+    if let (Some(Ok(p)), Some(t)) = (&session.move_plan, chosen) {
         if let Some(mesh) = route_mesh(&sim.scn, &p.path, ROUTE_M * 1.8 + 6.0) {
             commands.spawn((
                 (Mesh3d(meshes.add(mesh)), MeshMaterial3d(assets.team_line[t % TEAM_COLOURS.len()].clone())),
@@ -447,8 +447,8 @@ pub fn update_orders(
         }
     }
     // the evacuation: under the pointer or chosen (plain), and in course (flowing light)
-    let hover = kiosk.evac_hover.as_ref().and_then(|(_, _, p)| p.as_ref().ok());
-    let proposed = kiosk.evac_plan.as_ref().and_then(|p| p.as_ref().ok()).into_iter().chain(hover).map(|p| (&p.path.points, true));
+    let hover = session.evac_hover.as_ref().and_then(|(_, _, p)| p.as_ref().ok());
+    let proposed = session.evac_plan.as_ref().and_then(|p| p.as_ref().ok()).into_iter().chain(hover).map(|p| (&p.path.points, true));
     for (pts, plan) in proposed.chain(sim.evac.active().map(|e| (&e.path.points, false))) {
         if let Some(mesh) = route_mesh(&sim.scn, pts, ROUTE_M * 1.8 + 6.0) {
             let material = if plan { assets.evac_plan.clone() } else { assets.evac_line.clone() };
@@ -468,12 +468,12 @@ pub fn update_orders(
 pub fn update_teams(
     mut commands: Commands,
     sim: Res<Sim>,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     mut assets: ResMut<MarkAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<TeamMark>>,
 ) {
-    let playing = kiosk.shows_marks();
+    let playing = session.shows_marks();
     let zones: Vec<(usize, Vec<rocca::Axial>)> = if playing {
         sim.teams.iter().enumerate().filter_map(|(t, team)| {
             Some((t, vec![team.hex?]))
@@ -523,12 +523,12 @@ pub fn bob_zone(time: Res<Time<Real>>, mut marks: Query<&mut Transform, With<Zon
 pub fn update_closed(
     mut commands: Commands,
     sim: Res<Sim>,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     mut assets: ResMut<MarkAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     old: Query<Entity, With<ClosedMark>>,
 ) {
-    let playing = kiosk.shows_marks();
+    let playing = session.shows_marks();
     let key = if playing { sim.generation / CLOSED_EVERY } else { u64::MAX - 1 };
     if key == assets.closed_key {
         return;

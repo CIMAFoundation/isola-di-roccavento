@@ -192,7 +192,7 @@ pub fn atlas_png() -> std::borrow::Cow<'static, [u8]> {
 }
 
 /// The scanned plants' levels of detail (2026-11-04, on trial,
-/// `KIOSK_SCANS=1`; `tools/vegetation/to_game.py`): read from
+/// `ROCCA_SCANS=1`; `tools/vegetation/to_game.py`): read from
 /// `assets/models/vegetation_scans.{json,bin}` and the card atlas
 /// `foliage_scans.png` of the source tree. In the browser `?scans=1`, the
 /// WebGPU build only, from the page's data: there `build_web.sh` leaves out
@@ -280,8 +280,8 @@ pub fn scans() -> Option<&'static Scans> {
     static SCANS: OnceLock<Option<Scans>> = OnceLock::new();
     SCANS
         .get_or_init(|| {
-            let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("scans") } else { std::env::var("KIOSK_SCANS").ok() };
-            // on unless asked off (2026-12-16: the default; `KIOSK_SCANS=0`, `?scans=0`)
+            let asked = if cfg!(target_arch = "wasm32") { crate::quality::web_param("scans") } else { std::env::var("ROCCA_SCANS").ok() };
+            // on unless asked off (2026-12-16: the default; `ROCCA_SCANS=0`, `?scans=0`)
             if asked.as_deref() == Some("0") {
                 return None;
             }

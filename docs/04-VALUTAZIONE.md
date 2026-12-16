@@ -53,5 +53,5 @@ Se si approva la scala, il passo successivo è usarla in `stars` e distinguere l
 
 - `cargo test --offline --release -p rocca -j 1`: 8 test di libreria e 3 di integrazione superati. Fallisce il test del tutorial già documentato: il riferimento colpisce 43 persone ma nessuna casa, mentre il test richiede anche case colpite. Non sono stati modificati fuoco, territorio o tutorial.
 - `cargo build --offline --release -p game -j 1`: riuscita.
-- Screenshot del finale controllati a 1600×1000 e 390×844, in `out/score-review/desktop/finale.png` e `out/score-review/mobile/finale.png`. Sul desktop corretta l'altezza inizialmente insufficiente del pannello scorrevole. Per riprodurre, usare `KIOSK_SNAP_SPEC='name=prepara,phase=tutorial;name=finale,phase=fine,t=300'`: il passaggio dal tutorial avvia anche il confronto senza ordini.
+- Screenshot del finale controllati a 1600×1000 e 390×844, in `out/score-review/desktop/finale.png` e `out/score-review/mobile/finale.png`. Sul desktop corretta l'altezza inizialmente insufficiente del pannello scorrevole. Per riprodurre, usare `ROCCA_SNAP_SPEC='name=prepara,phase=tutorial;name=finale,phase=fine,t=300'`: il passaggio dal tutorial avvia anche il confronto senza ordini.
 - `git diff --check`: superato.

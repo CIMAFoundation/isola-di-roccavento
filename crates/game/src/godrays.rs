@@ -73,7 +73,7 @@ fn aim(
     sun: Res<crate::sky::SunState>,
     cams: Query<(Entity, &Camera, &GlobalTransform, Option<&GodRays>), With<OrbitCamera>>,
 ) {
-    // «alta» even without the depth of field (`KIOSK_GFX=-dof`, the snapshots)
+    // «alta» even without the depth of field (`ROCCA_GFX=-dof`, the snapshots)
     let alta = crate::quality::Graphics { dof: true, ..*gfx }.level() == Some("alta") && !crate::quality::WEBGL2;
     for (e, cam, gt, had) in &cams {
         let rays = alta.then(|| {

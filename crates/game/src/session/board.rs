@@ -1,13 +1,13 @@
 //! Where the day's board is kept (`rocca::score::Board`, 2026-10-13): a file
-//! on the kiosk, the browser's local storage on the web. This only reads and
+//! on the session, the browser's local storage on the web. This only reads and
 //! writes it, and tells the local date and time.
 
 use rocca::score::Board;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn path() -> std::path::PathBuf {
-    // KIOSK_SCORES moves it, e.g. to a stick the operator keeps
-    if let Ok(p) = std::env::var("KIOSK_SCORES") {
+    // ROCCA_SCORES moves it, e.g. to a stick the operator keeps
+    if let Ok(p) = std::env::var("ROCCA_SCORES") {
         return p.into();
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
@@ -20,11 +20,11 @@ pub fn load() -> Board {
 }
 
 /// Save the list; a failure is reported, never fatal. Never from the
-/// scripted game (`KIOSK_SHOT`) or the screenshots (`KIOSK_SNAP`): they play
-/// as «Giulia», and would enter the kiosk's real board.
+/// scripted game (`ROCCA_SHOT`) or the screenshots (`ROCCA_SNAP`): they play
+/// as «Giulia», and would enter the session's real board.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save(b: &Board) -> Result<(), String> {
-    if std::env::var_os("KIOSK_SHOT").is_some() || std::env::var_os("KIOSK_SNAP").is_some() {
+    if std::env::var_os("ROCCA_SHOT").is_some() || std::env::var_os("ROCCA_SNAP").is_some() {
         return Ok(());
     }
     let p = path();

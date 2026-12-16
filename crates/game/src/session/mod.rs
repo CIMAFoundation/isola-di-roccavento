@@ -1,4 +1,4 @@
-//! The kiosk: the flow of a visit, around the one simulation and gameplay
+//! The session: the flow of a visit, around the one simulation and gameplay
 //! authority, [`rocca::Game`]. No rules live here: this module holds what the
 //! player is choosing (a team, a hex, a district), asks the game for its
 //! previews, gives the orders the player confirms, and runs the clock at the
@@ -48,7 +48,7 @@ pub const BUILD: &str = env!("GAME_COMMIT");
 pub const NOTICE_S: f32 = 4.0;
 
 pub fn window_mode() -> WindowMode {
-    if cfg!(target_arch = "wasm32") || std::env::var("KIOSK_WINDOWED").is_ok() {
+    if cfg!(target_arch = "wasm32") || std::env::var("ROCCA_WINDOWED").is_ok() {
         WindowMode::Windowed
     } else {
         WindowMode::BorderlessFullscreen(bevy::window::MonitorSelection::Current)
@@ -87,7 +87,7 @@ pub struct Shot {
 }
 
 #[derive(Resource)]
-pub struct Kiosk {
+pub struct Session {
     pub phase: Phase,
     /// Real seconds since the phase began.
     pub phase_t: f32,
@@ -152,7 +152,7 @@ pub struct Kiosk {
     demo_speed: f32,
     /// The shot being held (its index) and what it looks at.
     pub demo_pick: (usize, Subject),
-    /// When ([`Kiosk::demo_t`]) the scripted orders under the opening are next given.
+    /// When ([`Session::demo_t`]) the scripted orders under the opening are next given.
     demo_order_at: f32,
     /// A cut in progress between two distant shots: seconds since it began
     /// and whether the camera has already jumped. Fade to black, jump, fade in.
@@ -180,12 +180,12 @@ pub struct Kiosk {
     pub error: Option<String>,
 }
 
-impl Kiosk {
+impl Session {
     /// How many of the opening's two jingles are due: the first as the logo
     /// fades in, the second as it fades out on the island (or once it is over).
 
-    fn new(territory: Territory, data: PathBuf) -> Kiosk {
-        Kiosk {
+    fn new(territory: Territory, data: PathBuf) -> Session {
+        Session {
             phase: Phase::Intro,
             title: true,
             phase_t: 0.0,
@@ -324,7 +324,7 @@ impl Kiosk {
 pub fn launch(data: Res<DataPath>, mut commands: Commands, mut next: ResMut<NextState<AppState>>, mut exit: MessageWriter<AppExit>) {
     lang::init(&data.0);
     let built = Territory::load(&data.0).and_then(|t| {
-        let k = Kiosk::new(t, data.0.clone());
+        let k = Session::new(t, data.0.clone());
         let sim = Sim::new(&data.0, &k.territory.game, k.seed)?;
         Ok((k, sim))
     });
@@ -335,7 +335,7 @@ pub fn launch(data: Res<DataPath>, mut commands: Commands, mut next: ResMut<Next
             next.set(AppState::Playing);
         }
         Err(e) => {
-            eprintln!("kiosk: {e:#}");
+            eprintln!("session: {e:#}");
             exit.write(AppExit::error());
         }
     }
@@ -382,7 +382,7 @@ pub fn demo_shot(t: f32) -> usize {
 
 /// The fire behind the name screen: the played case, no orders, from its
 /// start; when it has run its course it starts again.
-fn demo_restart(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, case: &str, seed: u64) {
+fn demo_restart(k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>, case: &str, seed: u64) {
     if let Err(e) = sim.restart(case, seed) {
         k.error = Some(format!("{e:#}"));
         return;
@@ -399,9 +399,9 @@ const DEMO_ORDERS_S: f32 = 30.0;
 /// The game under the opening plays itself: the teams go to the fire, the
 /// town nearest to it is evacuated. The camera follows what was ordered (a
 /// cut to the team on its way, to the town that is being emptied). The game
-/// is still in its opening pause, so orders are allowed; the kiosk's clock
+/// is still in its opening pause, so orders are allowed; the session's clock
 /// runs it anyway.
-fn demo_orders(k: &mut Kiosk, sim: &mut Sim) {
+fn demo_orders(k: &mut Session, sim: &mut Sim) {
     if k.demo_t < k.demo_order_at {
         return;
     }
@@ -412,7 +412,7 @@ fn demo_orders(k: &mut Kiosk, sim: &mut Sim) {
     sim.resume();
 }
 
-fn demo_give_orders(k: &mut Kiosk, sim: &mut Sim) {
+fn demo_give_orders(k: &mut Session, sim: &mut Sim) {
     let cells = sim.fire.active_cells();
     if cells.is_empty() {
         k.demo_order_at = k.demo_t + 3.0;
@@ -446,7 +446,7 @@ fn demo_give_orders(k: &mut Kiosk, sim: &mut Sim) {
 }
 
 /// A new visit: the played fire runs by itself under the name screen.
-pub fn new_visit(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
+pub fn new_visit(k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
     let case = k.selected_case.clone();
     demo_restart(k, sim, restarted, &case, k.seed);
     k.demo_t = 0.0;
@@ -462,7 +462,7 @@ pub fn new_visit(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<Sim
 }
 
 /// «Inizia»: the tutorial, or straight to the game if there is none.
-pub fn start_tutorial(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
+pub fn start_tutorial(k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
     if k.territory.tutorial.is_none() {
         start_game(k, sim, restarted);
         return;
@@ -485,12 +485,12 @@ pub fn start_tutorial(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWrite
 }
 
 /// «Inizia» and the end of the tutorial lead here: the player picks the fire and the level.
-pub fn choose_scenario(k: &mut Kiosk) {
+pub fn choose_scenario(k: &mut Session) {
     k.enter(Phase::Scenario);
 }
 
 /// The played fire, with its no-orders twin started beside it.
-pub fn start_game(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
+pub fn start_game(k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
     let case = k.selected_case.clone();
     if let Err(e) = sim.restart(&case, k.seed) {
         k.error = Some(format!("{e:#}"));
@@ -509,14 +509,14 @@ pub fn start_game(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<Si
 
 
 /// «Riprova»: the fire just played, same seed, from the start.
-pub fn retry(k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
+pub fn retry(k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
     k.selected_case = sim.case.name.clone();
     start_game(k, sim, restarted);
 }
 
 /// The clock and the previews. Runs before the view systems.
-pub fn step(time: Res<Time>, mut kiosk: ResMut<Kiosk>, mut sim: ResMut<Sim>, mut restarted: MessageWriter<SimRestarted>, mut baseline_job: Local<Option<rocca::Game>>, mario: Res<crate::mario::Playground>) {
-    if kiosk.photo.is_some() {
+pub fn step(time: Res<Time>, mut session: ResMut<Session>, mut sim: ResMut<Sim>, mut restarted: MessageWriter<SimRestarted>, mut baseline_job: Local<Option<rocca::Game>>, mario: Res<crate::mario::Playground>) {
+    if session.photo.is_some() {
         sim.speed = 0.0;
         return;
     }
@@ -524,7 +524,7 @@ pub fn step(time: Res<Time>, mut kiosk: ResMut<Kiosk>, mut sim: ResMut<Sim>, mut
     let _ = &mut baseline_job;
     #[cfg(target_arch = "wasm32")]
     {
-        if kiosk.phase != Phase::Fine || kiosk.baseline().is_some() {
+        if session.phase != Phase::Fine || session.baseline().is_some() {
             *baseline_job = None;
         } else {
             // Keep the final screen and its buttons responsive. Previously the
@@ -532,7 +532,7 @@ pub fn step(time: Res<Time>, mut kiosk: ResMut<Kiosk>, mut sim: ResMut<Sim>, mut
             let start = js_sys::Date::now();
             let result = (|| -> anyhow::Result<Option<Outcome>> {
                 if baseline_job.is_none() {
-                    *baseline_job = Some(rocca::Game::new(&kiosk.data, &sim.case.name, sim.seed)?);
+                    *baseline_job = Some(rocca::Game::new(&session.data, &sim.case.name, sim.seed)?);
                     return Ok(None);
                 }
                 let game = baseline_job.as_mut().unwrap();
@@ -544,13 +544,13 @@ pub fn step(time: Res<Time>, mut kiosk: ResMut<Kiosk>, mut sim: ResMut<Sim>, mut
             })();
             let done = match result { Ok(Some(o)) => Some(Ok(o)), Err(e) => Some(Err(format!("{e:#}"))), _ => None };
             if let Some(result) = done {
-                if let Ok(mut slot) = kiosk.baseline.lock() { *slot = Some((sim.case.name.clone(), sim.seed, result)); }
+                if let Ok(mut slot) = session.baseline.lock() { *slot = Some((sim.case.name.clone(), sim.seed, result)); }
                 *baseline_job = None;
             }
         }
     }
     let dt = crate::playtest::delta(time.delta_secs());
-    let k = &mut *kiosk;
+    let k = &mut *session;
     if !k.frozen && !k.menu {
         k.phase_t += dt;
         k.step_t += dt;
@@ -644,7 +644,7 @@ mod scenario_selection_tests {
             assert_eq!(territory.levels.iter().filter(|l| l.case == name).count(), 1);
         }
         let mut sim = Sim::new(&data, &territory.game, 2).unwrap();
-        let mut k = Kiosk::new(territory, data);
+        let mut k = Session::new(territory, data);
         assert_eq!(k.selected_case, "medium");
         let next = "impatti_valico_due_lati_30_6";
         k.selected_case = next.into();
@@ -676,7 +676,7 @@ mod scenario_selection_tests {
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let territory = Territory::load(&data).unwrap();
         let mut sim = Sim::new(&data, &territory.game, 2).unwrap();
-        let mut k = Kiosk::new(territory, data);
+        let mut k = Session::new(territory, data);
         sim.opening_pause();
         k.demo_t = 3.0;
         k.demo_order_at = 2.0;

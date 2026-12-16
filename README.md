@@ -14,8 +14,8 @@ TRACCIA=1 cargo run --release -p rocca -- tutorial  # il tutorial, headless
 Durante lo sviluppo, `bash scripts/run_game.sh` conserva posizione sul monitor
 e dimensioni della finestra, anche tra avvii separati. **F5** ricompila i sorgenti
 locali e riapre il gioco; la partita riparte dall'inizio. Chiudere la finestra
-termina anche il launcher. La geometria è salvata in `target/kiosk-window.json`:
-eliminare quel file per ripartire dalla posizione predefinita. `KIOSK_SIZE`
+termina anche il launcher. La geometria è salvata in `target/session-window.json`:
+eliminare quel file per ripartire dalla posizione predefinita. `ROCCA_SIZE`
 ha precedenza sulle dimensioni salvate. Non occorre fare commit o pull.
 
 Le **immagini comparative degli scenari** si generano con
@@ -24,7 +24,7 @@ con terreno, strade, innesco, vento, arrivi del fuoco e impatti sui borghi, alla
 stessa scala e con seme 2. I dati vengono dalla simulazione senza ordini,
 esportata da `crates/rocca/examples/scenario_maps.rs`. Tutto avviene senza aprire
 finestre, riavviare il gioco o sottrarre il focus all'utente. Comandi, dati necessari e
-cartella di uscita nella [guida della suite](tools/factory/SCENARI.md#immagini-comparative-senza-aprire-il-kiosk).
+cartella di uscita nella [guida della suite](tools/factory/SCENARI.md#immagini-comparative-senza-aprire-il-session).
 
 - Regole: [`docs/01-GIOCO.md`](docs/01-GIOCO.md).
 - Territorio e incendi: [`docs/02-TERRITORIO.md`](docs/02-TERRITORIO.md).

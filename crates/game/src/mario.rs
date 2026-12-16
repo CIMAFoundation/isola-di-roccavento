@@ -1,8 +1,8 @@
 //! Optional native pause playground. It reads the serious game but never writes
-//! orders, agents, or scores. Kiosk owns the selected simulation clock.
+//! orders, agents, or scores. Session owns the selected simulation clock.
 use crate::{
     camera::OrbitCamera,
-    kiosk::{Kiosk, Phase},
+    session::{Session, Phase},
     sim::{Sim, SimRestarted},
     terrain_mesh::PauseSolid,
     AppState,
@@ -176,7 +176,7 @@ pub struct Playground {
     message: &'static str,
     /// Web: «M» was pressed before the ROM was loaded; start once it arrives.
     awaiting_rom: bool,
-    /// `KIOSK_SNAP` `mario=1`: start beside the fire, then turn to the camera.
+    /// `ROCCA_SNAP` `mario=1`: start beside the fire, then turn to the camera.
     snapshot: bool,
     /// `mario=<x>:<y>`: start there (world metres, east and north) instead.
     snapshot_at: Option<Vec2>,
@@ -445,8 +445,8 @@ impl Plugin for MarioPlugin {
             .add_systems(
                 Update,
                 drive
-                    .after(crate::kiosk::view::camera)
-                    .after(crate::kiosk::snap::hold)
+                    .after(crate::session::view::camera)
+                    .after(crate::session::snap::hold)
                     .after(crate::units::update_units)
                     .after(crate::buildings::damage)
                     .run_if(in_state(AppState::Playing)),
@@ -455,7 +455,7 @@ impl Plugin for MarioPlugin {
             // buttons reach `drive` on the next frame.
             .add_systems(
                 bevy_egui::EguiPrimaryContextPass,
-                hud.after(crate::kiosk::ui::draw).run_if(in_state(AppState::Playing)),
+                hud.after(crate::session::ui::draw).run_if(in_state(AppState::Playing)),
             )
             .add_systems(OnExit(AppState::Playing), clear);
     }
@@ -474,13 +474,13 @@ fn awaiting_rom_arrived(mode: &mut Playground) -> bool {
 
 /// Mario plays on the title screen and in the played day, paused or not
 /// (2026-10-21; before, only in the pause).
-pub fn available(k: &Kiosk, _sim: &Sim) -> bool {
+pub fn available(k: &Session, _sim: &Sim) -> bool {
     k.photo.is_none() && (k.title || k.phase == Phase::Gioco)
 }
 
 fn hud(
     mut contexts: EguiContexts,
-    k: Res<Kiosk>,
+    k: Res<Session>,
     sim: Res<Sim>,
     mut mode: ResMut<Playground>,
     controls: Controls,
@@ -669,7 +669,7 @@ fn drive(
     mut commands: Commands,
     mut runtime: NonSendMut<Runtime>,
     mut mode: ResMut<Playground>,
-    k: Res<Kiosk>,
+    k: Res<Session>,
     sim: Res<Sim>,
     controls: Controls,
     time: Res<Time>,
@@ -715,12 +715,12 @@ fn drive(
         ref mut images,
     } = assets;
     let can_play = available(&k, &sim);
-    let reading = !crate::kiosk::snap::active();
+    let reading = !crate::session::snap::active();
     let keyboard_free = reading && (mode.active || !contexts.ctx_mut().is_ok_and(|c| c.egui_wants_keyboard_input()));
     let axis = |a| if reading { controls.axis(a) } else { 0. };
     let held = |b| reading && controls.held(b);
     let pressed = |b| reading && controls.pressed(b);
-    let focused = crate::kiosk::snap::active() || windows.single().is_ok_and(|w| w.focused);
+    let focused = crate::session::snap::active() || windows.single().is_ok_and(|w| w.focused);
     let reset = restarted.read().count() > 0;
     let toggle = std::mem::take(&mut mode.toggle)
         || focused && keyboard_free && controls.keys.just_pressed(KeyCode::KeyM) && controls.hidden_combo()

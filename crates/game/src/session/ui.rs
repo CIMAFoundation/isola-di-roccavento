@@ -1,4 +1,4 @@
-//! The kiosk's interface (egui): few words, big buttons (docs/01-GIOCO.md §6).
+//! The session's interface (egui): few words, big buttons (docs/01-GIOCO.md §6).
 //!
 //! - bottom bar, centred: day, clock and the pause («Chiedi all'esperto»);
 //!   wind and fuel moisture bottom right; the group chat top left;
@@ -10,7 +10,7 @@
 //!
 //! Every order goes through the game (`rocca::Game::move_team`,
 //! `rocca::Game::evacuate`), which refuses what its rules do not allow; the
-//! tutorial also refuses what its step does not ask (`Kiosk::allows`).
+//! tutorial also refuses what its step does not ask (`Session::allows`).
 
 use bevy::prelude::*;
 use bevy_egui::egui::{self, Align2, Color32, RichText};
@@ -19,7 +19,7 @@ use rocca::tutorial::Expect;
 use scenario::Pos;
 
 use super::characters::{Logo, Portraits, ScenarioIcons};
-use super::{screens, Kiosk, Phase, Selection};
+use super::{screens, Session, Phase, Selection};
 use crate::sim::{Sim, SimRestarted};
 
 const PANEL: Color32 = Color32::from_rgba_premultiplied(18, 20, 24, 245);
@@ -69,7 +69,7 @@ pub(super) fn card(tint: Color32) -> egui::Frame {
 
 /// Expanding rings that repeat for as long as the step waits: on the team to
 /// drag and on the place to drop it. The map marks alone were hard to find.
-fn tutorial_pulse(ctx: &egui::Context, k: &Kiosk, sim: &Sim, cam: (&Camera, &GlobalTransform), placed: &Placed) {
+fn tutorial_pulse(ctx: &egui::Context, k: &Session, sim: &Sim, cam: (&Camera, &GlobalTransform), placed: &Placed) {
     let Some(Expect::Move(t, at)) = k.expect() else { return };
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("tutorial_pulse")));
     let time = ctx.input(|i| i.time) as f32;
@@ -107,7 +107,7 @@ pub(super) fn screen(cam: (&Camera, &GlobalTransform), sim: &Sim, p: Pos, lift_m
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     mut contexts: EguiContexts,
-    mut kiosk: ResMut<Kiosk>,
+    mut session: ResMut<Session>,
     mut sim: ResMut<Sim>,
     mut focus: ResMut<crate::ui::UiFocus>,
     mut restarted: MessageWriter<SimRestarted>,
@@ -133,7 +133,7 @@ pub fn draw(
         focus.pointer = ctx.is_pointer_over_egui();
         return;
     }
-    let k = &mut *kiosk;
+    let k = &mut *session;
     k.drag_pan = Vec2::ZERO;
     let Ok(cam) = cameras.single() else { return };
     if ctx.global_style().visuals.interact_cursor.is_none() {
@@ -277,8 +277,8 @@ pub fn draw(
     }
     }
     let mut pad_h = 0.0;
-    // a pad left plugged in stays out of the snapshots (`KIOSK_SNAP`)
-    if pads.iter().next().is_some() && std::env::var_os("KIOSK_SNAP").is_none() {
+    // a pad left plugged in stays out of the snapshots (`ROCCA_SNAP`)
+    if pads.iter().next().is_some() && std::env::var_os("ROCCA_SNAP").is_none() {
         pad_h = pad_help(ctx, k, &sim) + 8.0;
         if matches!(k.phase, Phase::Tutorial | Phase::Gioco) {
             pad_list(ctx, k, &sim);
@@ -334,7 +334,7 @@ fn banner(ctx: &egui::Context) {
 
 // --- the pause and the weather ------------------------------------------------
 
-fn top_bar(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
+fn top_bar(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
     if compact(ctx) {
         compact_top(ctx, k, sim, cam);
         return;
@@ -459,7 +459,7 @@ const DIAL: f32 = 112.0;
 
 /// The pause, a big round button: ready (amber ring, pause symbol) or in
 /// pause (no time limit: play symbol, green ring). No wait between pauses.
-fn pause_dial(ui: &mut egui::Ui, k: &mut Kiosk, sim: &mut Sim) {
+fn pause_dial(ui: &mut egui::Ui, k: &mut Session, sim: &mut Sim) {
     let dial = if compact(ui.ctx()) { 56.0 } else { DIAL };
     use super::icons::{self, Icon};
     let paused = sim.paused();
@@ -506,7 +506,7 @@ fn chip(ui: &mut egui::Ui, icon: super::icons::Icon, text: &str, col: Color32) {
 
 /// Choosing a team or a district while the world runs stops it: orders are
 /// given in the pause (user, 2026-10-16). The tutorial has its own pause step.
-fn auto_pause(k: &mut Kiosk, sim: &mut Sim) {
+fn auto_pause(k: &mut Session, sim: &mut Sim) {
     if k.phase == Phase::Gioco && !sim.paused() {
         if let Err(e) = sim.pause() {
             k.notify(e);
@@ -516,13 +516,13 @@ fn auto_pause(k: &mut Kiosk, sim: &mut Sim) {
 
 /// In the game the world runs again as soon as an order is given (user,
 /// 2026-10-17). The tutorial keeps its own «Riprendi» step.
-fn resume_after_order(k: &Kiosk, sim: &mut Sim) {
+fn resume_after_order(k: &Session, sim: &mut Sim) {
     if k.phase == Phase::Gioco && sim.paused() {
         sim.resume();
     }
 }
 
-fn select_team(k: &mut Kiosk, sim: &mut Sim, t: usize) {
+fn select_team(k: &mut Session, sim: &mut Sim, t: usize) {
     if !k.allows(Expect::Select(t)) {
         k.notify(tutorial_hint(k));
         return;
@@ -535,7 +535,7 @@ fn select_team(k: &mut Kiosk, sim: &mut Sim, t: usize) {
     k.done(Expect::Select(t));
 }
 
-fn select_district(k: &mut Kiosk, sim: &mut Sim, d: usize) {
+fn select_district(k: &mut Session, sim: &mut Sim, d: usize) {
     if k.phase == Phase::Tutorial && !matches!(k.expect(), Some(Expect::Evacuate(e)) if e == d) {
         k.notify(tutorial_hint(k));
         return;
@@ -546,7 +546,7 @@ fn select_district(k: &mut Kiosk, sim: &mut Sim, d: usize) {
     k.evac_plan = Some(sim.plan_evacuation(d));
 }
 
-fn tutorial_hint(k: &Kiosk) -> String {
+fn tutorial_hint(k: &Session) -> String {
     match k.expect() {
         Some(Expect::Select(_)) | Some(Expect::Move(..)) => rocca::tr!("Segui l'istruzione: la squadra e la destinazione indicate.").into(),
         Some(Expect::Evacuate(_)) => rocca::tr!("Segui l'istruzione: il borgo indicato.").into(),
@@ -556,7 +556,7 @@ fn tutorial_hint(k: &Kiosk) -> String {
 
 /// Preview the move of team `t` to the hex `at` (under the dragged flag, or
 /// clicked): the tutorial refuses a hex its step does not ask.
-fn preview_move(k: &mut Kiosk, sim: &Sim, t: usize, at: rocca::Axial) {
+fn preview_move(k: &mut Session, sim: &Sim, t: usize, at: rocca::Axial) {
     if k.move_hex == Some(at) {
         return;
     }
@@ -569,7 +569,7 @@ fn preview_move(k: &mut Kiosk, sim: &Sim, t: usize, at: rocca::Axial) {
 
 /// Send team `t` to hex `at` now: there is no confirmation (user,
 /// 2026-10-14); an order the game refuses is told and forgotten.
-fn give_move(k: &mut Kiosk, sim: &mut Sim, t: usize, at: rocca::Axial) {
+fn give_move(k: &mut Session, sim: &mut Sim, t: usize, at: rocca::Axial) {
     preview_move(k, sim, t, at);
     let result = match k.move_plan.clone() {
         Some(Ok(_)) if !k.allows(Expect::Move(t, at)) => Err(tutorial_hint(k)),
@@ -589,7 +589,7 @@ fn give_move(k: &mut Kiosk, sim: &mut Sim, t: usize, at: rocca::Axial) {
 /// the world, RB shows the island. With a team
 /// chosen the aim is the centre of the screen, moved with the camera, and A
 /// sends the team there; with a district chosen A (or X) evacuates it.
-fn pad_orders(k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform), pad: &crate::pad::PadView, connected: bool, ctx: &egui::Context) {
+fn pad_orders(k: &mut Session, sim: &mut Sim, cam: (&Camera, &GlobalTransform), pad: &crate::pad::PadView, connected: bool, ctx: &egui::Context) {
     if pad.pause && k.phase == Phase::Gioco {
         if sim.paused() {
             k.clear_selection();
@@ -660,7 +660,7 @@ fn pad_orders(k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform), pa
 
 /// What the buttons do now, shown while a gamepad is connected (2026-10-17).
 /// Returns the panel's height.
-fn pad_help(ctx: &egui::Context, k: &Kiosk, sim: &Sim) -> f32 {
+fn pad_help(ctx: &egui::Context, k: &Session, sim: &Sim) -> f32 {
     let rows: &[(&str, Color32, &str)] = match k.selection {
         Selection::Team(_) if sim.paused() => &[
             ("Stick sx", Color32::WHITE, rocca::tr!("porta il mirino sul punto")),
@@ -696,7 +696,7 @@ fn pad_help(ctx: &egui::Context, k: &Kiosk, sim: &Sim) -> f32 {
 }
 
 /// The teams, then the districts, with the chosen one outlined.
-fn pad_list(ctx: &egui::Context, k: &Kiosk, sim: &Sim) {
+fn pad_list(ctx: &egui::Context, k: &Session, sim: &Sim) {
     let teams = sim.teams.len();
     let max_h = (ctx.viewport_rect().height() * 0.55).max(120.0);
     egui::Area::new(egui::Id::new("pad_list")).anchor(Align2::LEFT_CENTER, [10.0 + k.side_w, 0.0]).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
@@ -746,7 +746,7 @@ fn aim(ctx: &egui::Context, c: egui::Pos2) {
 /// On a touch screen there is no pointer to hover with, so the first tap only
 /// previews (circle, road, minutes) and a second tap on the same place gives
 /// the order; a tap elsewhere moves the preview (2026-10-17).
-fn map_click(k: &mut Kiosk, sim: &mut Sim, touch: bool) {
+fn map_click(k: &mut Session, sim: &mut Sim, touch: bool) {
     let Some(p) = k.click else { return };
     if let Selection::Team(t) = k.selection {
         if sim.paused() {
@@ -765,7 +765,7 @@ fn map_click(k: &mut Kiosk, sim: &mut Sim, touch: bool) {
 
 /// A team chosen and the pointer over the map: the hex under it is previewed
 /// (outline, road and minutes) before the click that sends the team there.
-fn hover_move(ctx: &egui::Context, k: &mut Kiosk, sim: &Sim, cam: (&Camera, &GlobalTransform)) {
+fn hover_move(ctx: &egui::Context, k: &mut Session, sim: &Sim, cam: (&Camera, &GlobalTransform)) {
     let Selection::Team(t) = k.selection else { return };
     if !sim.paused() || k.dragging.is_some() || ctx.dragged_id().is_some() || ctx.is_pointer_over_egui() {
         return;
@@ -819,7 +819,7 @@ fn ring_gauge(p: &egui::Painter, c: egui::Pos2, r: f32, frac: f32, col: Color32)
 /// District badges (clicked; the pointer over one shows its evacuation's
 /// route and time), the teams' flags (dragged onto a hex, the order given on
 /// release), the evacuation's «Evacua», and the evacuations' timers.
-fn map_badges(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
+fn map_badges(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
     let hide_names = cfg!(target_arch = "wasm32") && compact(ctx);
     let mut hovered = None;
     let mut rects = vec![None; sim.districts.len()];
@@ -969,7 +969,7 @@ fn hamlet_tags(ctx: &egui::Context, sim: &Sim, cam: (&Camera, &GlobalTransform),
 /// in the pause a flag is dragged onto a hex and the team goes there when it
 /// is let go; a click on a flag and then on a hex does the same, with the hex
 /// under the pointer previewed (`hover_move`). A team in trouble says so.
-fn team_flags(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform), placed: &Placed) {
+fn team_flags(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, cam: (&Camera, &GlobalTransform), placed: &Placed) {
     use super::pins;
     let right: Vec3 = cam.1.right().into();
     let feet = pins::feet(k, sim, cam.1.translation(), right);
@@ -1107,7 +1107,7 @@ struct Placed {
 /// district, the rest) it takes the nearest free place: the last frame's, to
 /// keep still, then rings of growing radius. A badge that had to leave is tied
 /// to its entity with a line.
-fn declutter(ctx: &egui::Context, k: &Kiosk, sim: &Sim, cam: (&Camera, &GlobalTransform)) -> Placed {
+fn declutter(ctx: &egui::Context, k: &Session, sim: &Sim, cam: (&Camera, &GlobalTransform)) -> Placed {
     use super::pins;
     struct Item {
         team: bool,
@@ -1241,7 +1241,7 @@ const MINI_BADGE_M: f32 = 3500.0;
 /// What is going wrong outside the picture: a district that begins to lose its
 /// homes, a team in danger. An arrow badge on the edge points that way; a
 /// click flies the camera there.
-fn offscreen_alerts(ctx: &egui::Context, k: &mut Kiosk, sim: &Sim, cam: (&Camera, &GlobalTransform)) {
+fn offscreen_alerts(ctx: &egui::Context, k: &mut Session, sim: &Sim, cam: (&Camera, &GlobalTransform)) {
     use super::icons::{self, Icon};
     let seen = drop_rect(ctx, k).shrink(6.0);
     let inset = seen.shrink2(egui::vec2(54.0, 64.0));
@@ -1327,7 +1327,7 @@ fn offscreen_alerts(ctx: &egui::Context, k: &mut Kiosk, sim: &Sim, cam: (&Camera
 /// long (a dial: preparation, departures, the road), «Evacua» / «Chiudi».
 /// In the same pause the choice can be changed: another district replaces
 /// it, and the district itself offers to take it back.
-fn confirm_bubble(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
+fn confirm_bubble(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
     use super::icons::Icon;
     if ctx.dragged_id().is_some() {
         return;
@@ -1455,18 +1455,18 @@ fn evac_timer(ui: &mut egui::Ui, sim: &Sim, d: usize) {
 }
 
 /// Frames per second, top left, in the demo (the intro loop) only. Desktop only:
-/// the browser has no such counter, and the kiosk's own FPS log stays under `KIOSK_FPS`.
+/// the browser has no such counter, and the game's own FPS log stays under `ROCCA_FPS`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn fps(
     mut contexts: EguiContexts,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     mario: Res<crate::mario::Playground>,
     time: Res<Time<Real>>,
     // (mean frame time in s, shown FPS, s since the shown value changed)
     mut filter: Local<(f32, f32, f32)>,
 ) {
     // not in a recording (`record`): its frame rate is the video's
-    if kiosk.phase != Phase::Intro || kiosk.photo.is_some() || mario.active || crate::record::running() {
+    if session.phase != Phase::Intro || session.photo.is_some() || mario.active || crate::record::running() {
         return;
     }
     // Low-pass the frame time (about 1.5 s), not the FPS: a hitch then weighs
@@ -1496,7 +1496,7 @@ pub fn fps(
     });
 }
 
-fn notice(ctx: &egui::Context, k: &Kiosk) {
+fn notice(ctx: &egui::Context, k: &Session) {
     if k.dragging.is_some() { return; }
     let Some((text, _)) = &k.notice else { return };
     egui::Area::new(egui::Id::new("avviso")).anchor(Align2::CENTER_TOP, [0.0, if compact(ctx) { 116.0 } else if k.phase == Phase::Tutorial { 170.0 } else { 10.0 }]).order(egui::Order::Foreground).show(ctx, |ui| {
@@ -1533,10 +1533,10 @@ fn full_screen_button(ui: &mut egui::Ui) -> egui::Response {
 }
 
 /// The game menu (Esc, or «Menu» bottom left, in the tutorial and the game):
-/// the world stands still behind it (`Kiosk::menu`, read by `step`). Go on,
+/// the world stands still behind it (`Session::menu`, read by `step`). Go on,
 /// skip the tutorial, start the fire again, the settings, or leave the game
 /// for the title (nothing is saved to the board).
-fn game_menu(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
+fn game_menu(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, restarted: &mut MessageWriter<SimRestarted>) {
     // a veil that takes the clicks: nothing reaches the map under the menu
     let screen = ctx.viewport_rect();
     egui::Area::new(egui::Id::new("menu_velo")).fixed_pos(screen.min).order(egui::Order::Tooltip).show(ctx, |ui| {
@@ -1590,7 +1590,7 @@ fn game_menu(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, restarted: &mut 
 }
 
 /// The settings menu (F2): language, view, audio, graphics.
-fn operator(ctx: &egui::Context, k: &mut Kiosk, gfx: &mut crate::quality::Graphics, audio: &mut crate::sound::AudioPrefs, auto: Option<&crate::adaptive::Adaptive>, commands: &mut Commands) {
+fn operator(ctx: &egui::Context, k: &mut Session, gfx: &mut crate::quality::Graphics, audio: &mut crate::sound::AudioPrefs, auto: Option<&crate::adaptive::Adaptive>, commands: &mut Commands) {
     if compact(ctx) {
         // On a phone: a page of its own over the screen, big buttons, and
         // «Chiudi» pinned under the scrolling controls.
@@ -1660,7 +1660,7 @@ fn choices<R>(ui: &mut egui::Ui, n: usize, add: impl FnOnce(&mut egui::Ui, f32) 
 }
 
 /// The controls of the operator menu. `touch`: finger-sized buttons.
-fn operator_body(ui: &mut egui::Ui, k: &mut Kiosk, gfx: &mut crate::quality::Graphics, audio: &mut crate::sound::AudioPrefs, auto: Option<&crate::adaptive::Adaptive>, commands: &mut Commands, touch: bool) {
+fn operator_body(ui: &mut egui::Ui, k: &mut Session, gfx: &mut crate::quality::Graphics, audio: &mut crate::sound::AudioPrefs, auto: Option<&crate::adaptive::Adaptive>, commands: &mut Commands, touch: bool) {
     ui.spacing_mut().item_spacing.y = 6.0;
     let h = if touch { 46.0 } else { 36.0 };
     section(ui, rocca::tr!("Lingua:"));
@@ -1776,7 +1776,7 @@ fn operator_body(ui: &mut egui::Ui, k: &mut Kiosk, gfx: &mut crate::quality::Gra
 }
 
 
-fn compact_top(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
+fn compact_top(ctx: &egui::Context, k: &mut Session, sim: &mut Sim, cam: (&Camera, &GlobalTransform)) {
     egui::Area::new(egui::Id::new("barra_mobile")).anchor(Align2::LEFT_TOP, [8.0, 8.0]).order(egui::Order::Foreground).show(ctx, |ui| {
         panel().inner_margin(8.0).show(ui, |ui| {
             ui.set_width((ctx.viewport_rect().width() - k.side_w - 32.0).min(460.0));
@@ -1811,7 +1811,7 @@ fn compact_top(ctx: &egui::Context, k: &mut Kiosk, sim: &mut Sim, cam: (&Camera,
 }
 
 
-fn drop_rect(ctx: &egui::Context, k: &Kiosk) -> egui::Rect {
+fn drop_rect(ctx: &egui::Context, k: &Session) -> egui::Rect {
     let mut r = ctx.viewport_rect();
     if compact(ctx) {
         r.min.y += 116.0;

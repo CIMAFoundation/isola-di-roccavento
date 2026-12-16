@@ -301,7 +301,7 @@
       })();
     </script>
     <script type="module">
-      // Explicitly opt in; normal visitors retain the real-time kiosk clock.
+      // Explicitly opt in; normal visitors retain the real-time game clock.
       if (new URLSearchParams(location.search).get('playtest') === '1') {
         window.roccaPlaytest = { frame: 0, advance_s: 0, elapse_s: 0, state: null };
       }

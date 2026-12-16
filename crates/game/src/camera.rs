@@ -1,4 +1,4 @@
-//! The orbit camera's state. The kiosk drives it (`kiosk::view`).
+//! The orbit camera's state. The session drives it (`session::view`).
 
 use bevy::prelude::*;
 

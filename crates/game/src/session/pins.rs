@@ -12,7 +12,7 @@
 use bevy::prelude::*;
 use scenario::Pos;
 
-use super::Kiosk;
+use super::Session;
 use crate::sim::Sim;
 use bevy_egui::egui::Color32;
 
@@ -35,7 +35,7 @@ pub fn scale(eye: Vec3, at: Vec3) -> f32 {
 /// Where team `t`'s flag stands on the ground, before spreading: under the
 /// pointer while dragged, else its hex's road point, else its station.
 /// `None` for a team out of service.
-fn spot(k: &Kiosk, sim: &Sim, t: usize) -> Option<Pos> {
+fn spot(k: &Session, sim: &Sim, t: usize) -> Option<Pos> {
     let team = &sim.teams[t];
     let u = &sim.crews.units[team.unit];
     if u.state == abm::suppression::UnitState::Lost {
@@ -55,7 +55,7 @@ fn spot(k: &Kiosk, sim: &Sim, t: usize) -> Option<Pos> {
 
 /// Every flag's foot (world metres), with the scale it is drawn at; flags
 /// sharing a spot are spread across the view.
-pub fn feet(k: &Kiosk, sim: &Sim, eye: Vec3, right: Vec3) -> Vec<Option<(Pos, f32)>> {
+pub fn feet(k: &Session, sim: &Sim, eye: Vec3, right: Vec3) -> Vec<Option<(Pos, f32)>> {
     let spots: Vec<Option<Pos>> = (0..sim.teams.len()).map(|t| spot(k, sim, t)).collect();
     (0..spots.len())
         .map(|t| {
@@ -108,7 +108,7 @@ pub fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mater
 pub fn update(
     mut commands: Commands,
     sim: Res<Sim>,
-    kiosk: Res<Kiosk>,
+    session: Res<Session>,
     assets: Res<PinAssets>,
     cameras: Query<&GlobalTransform, With<crate::camera::OrbitCamera>>,
     mut pins: Query<(Entity, &Pin, &mut Transform, &mut Visibility)>,
@@ -135,9 +135,9 @@ pub fn update(
         }
         return;
     }
-    let playing = kiosk.shows_marks();
+    let playing = session.shows_marks();
     let eye = cam.translation();
-    let feet = feet(&kiosk, &sim, eye, cam.right().into());
+    let feet = feet(&session, &sim, eye, cam.right().into());
     
     for (_, pin, mut tf, mut vis) in &mut pins {
         let Some(Some((p, s))) = feet.get(pin.0).copied().filter(|_| playing) else {

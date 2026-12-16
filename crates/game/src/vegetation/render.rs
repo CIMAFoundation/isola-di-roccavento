@@ -88,7 +88,7 @@ const FULL_SHADOW_M: f32 = 250.0;
 /// Without it, the plant is drawn in boxes made of its `lod2`
 /// (`meshes::Builder::scan_voxels`): small ones ([`Tier::Proxy`]) up to
 /// `SCAN_LUMP_M`, fewer and larger ([`Tier::Far`]) past it.
-/// `KIOSK_SCAN_LOD=<near>,<mid>,<far>,<lumps>` (m) for trials (web:
+/// `ROCCA_SCAN_LOD=<near>,<mid>,<far>,<lumps>` (m) for trials (web:
 /// `?scan_lod=`).
 ///
 /// The first three end a little short of where one of the sun's cascades
@@ -122,7 +122,7 @@ fn scan_defaults(light: bool, impostor: bool) -> [f32; 4] {
 fn scan_lod(impostor: bool) -> [f32; 4] {
     static LOD: std::sync::OnceLock<[[f32; 4]; 2]> = std::sync::OnceLock::new();
     LOD.get_or_init(|| {
-        let trial = if cfg!(target_arch = "wasm32") { crate::quality::web_param("scan_lod") } else { std::env::var("KIOSK_SCAN_LOD").ok() };
+        let trial = if cfg!(target_arch = "wasm32") { crate::quality::web_param("scan_lod") } else { std::env::var("ROCCA_SCAN_LOD").ok() };
         let v: Vec<f32> = trial.unwrap_or_default().split(',').filter_map(|x| x.trim().parse().ok()).collect();
         if v.len() == 4 {
             [[v[0], v[1], v[2], v[3]]; 2]
@@ -692,19 +692,19 @@ struct Draw {
     count: u32,
 }
 
-/// `KIOSK_LOD_TILE=1`: the level of detail per 1280 m tile, as until
+/// `ROCCA_LOD_TILE=1`: the level of detail per 1280 m tile, as until
 /// 2026-11-04, for comparisons.
 fn lod_per_tile() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KIOSK_LOD_TILE").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("ROCCA_LOD_TILE").is_ok_and(|v| v == "1"))
 }
 
-/// `KIOSK_VEG_STATS=1`: once a second, the triangles the plants send to
+/// `ROCCA_VEG_STATS=1`: once a second, the triangles the plants send to
 /// each camera's main pass, by band of distance, and to each of the sun's
 /// cascades (millions, a line in the log).
 fn stats_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KIOSK_VEG_STATS").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("ROCCA_VEG_STATS").is_ok_and(|v| v == "1"))
 }
 
 /// What [`select`] does with a node of a group's quadtree.

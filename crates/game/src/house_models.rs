@@ -1,5 +1,5 @@
 //! Downloaded house models in place of the procedural houses (realistic
-//! style, `KIOSK_SCANS=1`; 2026-11-07).
+//! style, `ROCCA_SCANS=1`; 2026-11-07).
 //!
 //! The library is `assets/models/houses_real.{json,bin}`, baked by
 //! `tools/buildings/build_real_houses.py` from models downloaded into
@@ -45,7 +45,7 @@ const RAISE: f32 = 1.15;
 const STRETCH: f32 = 1.15;
 
 /// Distance (m, camera to the house's middle) where the light model takes
-/// over; `KIOSK_HOUSE_LOD_M` to move it.
+/// over; `ROCCA_HOUSE_LOD_M` to move it.
 const LOD_M: f32 = 420.0;
 /// The same on a light profile (`Graphics::light`, 2026-11-09).
 const LIGHT_LOD_M: f32 = 220.0;
@@ -101,12 +101,12 @@ fn srgb_to_linear(c: f32) -> f32 {
 }
 
 impl Library {
-    /// The library, with the scans only (`KIOSK_REAL_HOUSES=0`: the
+    /// The library, with the scans only (`ROCCA_REAL_HOUSES=0`: the
     /// procedural houses, for a comparison). `None` if the files are missing.
     pub(super) fn load(meshes: &mut Assets<Mesh>) -> Option<Library> {
         crate::models::scans()?;
         #[cfg(not(target_arch = "wasm32"))]
-        if std::env::var("KIOSK_REAL_HOUSES").as_deref() == Ok("0") {
+        if std::env::var("ROCCA_REAL_HOUSES").as_deref() == Ok("0") {
             return None;
         }
         let index: Index = serde_json::from_slice(&file("houses_real.json")?).map_err(|e| warn!("house models: {e}")).ok()?;
@@ -327,7 +327,7 @@ pub(super) fn place(lib: &Library, scn: &Scenario, b: &Building, ctx: &Context, 
 pub(super) fn spawn(commands: &mut Commands, lib: &Library, placed: &[Placement], material: &Handle<HouseMaterial>) {
     let default_m = if crate::quality::Graphics::light() { LIGHT_LOD_M } else { LOD_M };
     #[cfg(not(target_arch = "wasm32"))]
-    let lod_m = std::env::var("KIOSK_HOUSE_LOD_M").ok().and_then(|v| v.parse().ok()).unwrap_or(default_m);
+    let lod_m = std::env::var("ROCCA_HOUSE_LOD_M").ok().and_then(|v| v.parse().ok()).unwrap_or(default_m);
     #[cfg(target_arch = "wasm32")]
     let lod_m = default_m;
     let mut tris = [0usize; 2];
